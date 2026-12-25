@@ -49,6 +49,17 @@ class PositionsTest {
     }
 
     @Test
+    fun `Car shows the active book first and only once`() {
+        val a = Book("a", "A", "", 1)
+        val b = Book("b", "B", "", 1)
+        val known = mapOf("a" to a, "b" to b)
+        assertEquals(listOf(b, a), carBooks(b, listOf("a", "b", "untitled"), known))
+        assertEquals(listOf(a), carBooks(null, listOf("a"), known))
+        // Removed from the library but still the book to resume.
+        assertEquals(listOf(b, a), carBooks(b, listOf("a"), known))
+    }
+
+    @Test
     fun `Progress is derived from the old position only until it is saved`() {
         val position = Position(2, "spotify:track:ccc", 5_000)
         assertEquals(mapOf(0 to FINISHED, 1 to FINISHED, 2 to 5_000L), progressFrom(null, position))

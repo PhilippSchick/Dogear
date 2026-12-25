@@ -204,12 +204,24 @@ class AppState private constructor(private val app: Context) {
         }
     }
 
-    /** Title of the book to resume, or null if there is none. */
-    suspend fun resumableTitle(): String? {
-        activeJob?.join()
-        if (!loggedIn || activePosition == null) return null
-        return activeBook?.title ?: app.getString(R.string.saved_book)
+    /** Books for Android Auto, as far as their titles are loaded. */
+    fun booksForCar(): List<Book> {
+        if (!loggedIn) return emptyList()
+        val active = activeUri?.takeIf { activePosition != null }?.let { activeBook ?: untitled(it) }
+        return carBooks(active, library, libraryBooks)
     }
+
+    /** In the car the app may never have been opened, so nothing has loaded the titles yet. */
+    suspend fun loadForCar() {
+        if (!loggedIn) return
+        if (libraryJob?.isActive != true) loadLibrary()
+        activeJob?.join()
+        libraryJob?.join()
+    }
+
+    fun isActive(uri: String) = uri == activeUri
+
+    fun canResume(uri: String) = loggedIn && (uri == activeUri || uri in library)
 
     /** In the car playback may start while the app was never opened. */
     private suspend fun ensureConnected() {
@@ -383,7 +395,9 @@ class AppState private constructor(private val app: Context) {
 
     /** Without a loaded title the book still opens, so it can be removed. */
     fun openFromLibrary(uri: String) =
-        open(libraryBooks[uri] ?: Book(uri, app.getString(R.string.saved_book), "", 0))
+        open(libraryBooks[uri] ?: untitled(uri))
+
+    private fun untitled(uri: String) = Book(uri, app.getString(R.string.saved_book), "", 0)
 
     fun open(book: Book) {
         openBook = book
@@ -448,6 +462,34 @@ class AppState private constructor(private val app: Context) {
         val position = activePosition ?: return null
         if (activeChapters.isEmpty() && activeJob?.isActive != true) loadActiveBook()
         return start(uri, position) {}
+    }
+
+    /** Resumes a saved book that is not open in the UI; a new one starts at its first playable chapter. */
+    fun resumeBook(uri: String): Job {
+        if (uri == activeUri) resumeActiveBook()?.let { return it }
+        startJob?.cancel()
+        starting = true
+        startTarget = activePosition
+        return scope.launch {
+            var begin: (() -> Unit)? = null
+            attempt("Book", R.string.playback_failed) {
+                val chapters = api.chapters(uri)
+                val book = libraryBooks[uri] ?: api.book(uri)
+                val position = store.load(uri)
+                    ?: chapters.firstOrNull { it.playable }?.let { Position(it.index, it.uri, 0) }
+                    ?: throw AppException(R.string.error_not_playing)
+                begin = {
+                    start(uri, position) {
+                        activeJob?.cancel()
+                        activeBook = book
+                        activeChapters = chapters
+                    }
+                }
+            }
+            // Reset first: start() saves the previous book's position only while nothing is starting.
+            starting = false
+            begin?.invoke()
+        }.also { startJob = it }
     }
 
     private fun start(bookUri: String, target: Position, activate: () -> Unit): Job {

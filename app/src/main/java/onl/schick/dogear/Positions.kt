@@ -51,6 +51,10 @@ fun libraryFrom(saved: String?, keys: Set<String>): List<String> =
     saved?.split(' ')?.filter { it.isNotEmpty() }
         ?: keys.filter { it.startsWith("pos:spotify:album:") }.map { it.removePrefix("pos:") }
 
+/** The book to resume comes first; books whose title is not [known] are left out. */
+fun carBooks(active: Book?, library: List<String>, known: Map<String, Book>): List<Book> =
+    listOfNotNull(active) + library.filter { it != active?.uri }.mapNotNull { known[it] }
+
 const val FINISHED = Long.MAX_VALUE
 
 // Spotify's crossfade can skip up to the last 12 seconds, and progress is only saved every 5 seconds.

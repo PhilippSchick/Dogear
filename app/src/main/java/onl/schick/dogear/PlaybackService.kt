@@ -28,10 +28,11 @@ class PlaybackService : MediaLibraryService() {
     private lateinit var player: SpotifyPlayer
     private lateinit var session: MediaLibrarySession
     private val scope = MainScope()
+    private var shownBooks: List<Book>? = null
 
     override fun onCreate() {
         super.onCreate()
-        player = SpotifyPlayer(appState)
+        player = SpotifyPlayer(appState, ::refresh)
         session = MediaLibrarySession.Builder(this, player, LibraryCallback())
             .setSessionActivity(
                 PendingIntent.getActivity(
@@ -44,8 +45,16 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        appState.onServiceStarted(player::refresh)
+        appState.onServiceStarted(::refresh)
         return super.onStartCommand(intent, flags, startId)
+    }
+
+    private fun refresh() {
+        player.refresh()
+        val books = appState.booksForCar()
+        if (books == shownBooks) return
+        shownBooks = books
+        session.notifyChildrenChanged(ROOT_ID, books.size, null)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
@@ -57,7 +66,7 @@ class PlaybackService : MediaLibraryService() {
         super.onDestroy()
     }
 
-    /** What Android Auto shows: a single entry that resumes the active book. */
+    /** What Android Auto shows: the library, with the active book first. */
     private inner class LibraryCallback : MediaLibrarySession.Callback {
 
         override fun onConnect(
@@ -73,13 +82,23 @@ class PlaybackService : MediaLibraryService() {
             session: MediaLibrarySession,
             browser: MediaSession.ControllerInfo,
             params: LibraryParams?,
-        ): ListenableFuture<LibraryResult<MediaItem>> {
-            val metadata = MediaMetadata.Builder().setIsBrowsable(true).setIsPlayable(false).build()
-            val root = MediaItem.Builder().setMediaId(ROOT_ID).setMediaMetadata(metadata).build()
-            return Futures.immediateFuture(LibraryResult.ofItem(root, params))
-        }
+        ): ListenableFuture<LibraryResult<MediaItem>> =
+            Futures.immediateFuture(LibraryResult.ofItem(rootItem(), params))
 
-        // shortcut: Android Auto is not told when the active book changes, add notifyChildrenChanged with the real library
+        // Media3 asks for the root before accepting a subscription; without it, list changes never reach the car.
+        override fun onGetItem(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> =
+            if (mediaId == ROOT_ID) Futures.immediateFuture(LibraryResult.ofItem(rootItem(), null))
+            else super.onGetItem(session, browser, mediaId)
+
+        private fun rootItem() = MediaItem.Builder()
+            .setMediaId(ROOT_ID)
+            .setMediaMetadata(MediaMetadata.Builder().setIsBrowsable(true).setIsPlayable(false).build())
+            .build()
+
         override fun onGetChildren(
             session: MediaLibrarySession,
             browser: MediaSession.ControllerInfo,
@@ -90,10 +109,10 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
             val result = SettableFuture.create<LibraryResult<ImmutableList<MediaItem>>>()
             scope.launch {
-                val title = if (parentId == ROOT_ID && page == 0) appState.resumableTitle() else null
+                appState.loadForCar()
                 player.refresh()
-                val items = title?.let { ImmutableList.of(resumeItem(it)) } ?: ImmutableList.of()
-                result.set(LibraryResult.ofItemList(items, params))
+                val books = if (parentId == ROOT_ID && page == 0) appState.booksForCar() else emptyList()
+                result.set(LibraryResult.ofItemList(books.map(::bookItem), params))
             }
             return result
         }
@@ -104,15 +123,18 @@ class PlaybackService : MediaLibraryService() {
             mediaItems: List<MediaItem>,
         ): ListenableFuture<List<MediaItem>> =
             // Voice requests carry no ID of ours; Spotify's policy forbids voice control.
-            if (mediaItems.singleOrNull()?.mediaId == RESUME_ID) Futures.immediateFuture(mediaItems)
-            else Futures.immediateFailedFuture(UnsupportedOperationException())
+            if (mediaItems.singleOrNull()?.let { appState.canResume(it.mediaId) } == true) {
+                Futures.immediateFuture(mediaItems)
+            } else {
+                Futures.immediateFailedFuture(UnsupportedOperationException())
+            }
 
-        private fun resumeItem(title: String) = MediaItem.Builder()
-            .setMediaId(RESUME_ID)
+        private fun bookItem(book: Book) = MediaItem.Builder()
+            .setMediaId(book.uri)
             .setMediaMetadata(
                 MediaMetadata.Builder()
-                    .setTitle(getString(R.string.resume))
-                    .setArtist(title)
+                    .setTitle(book.title)
+                    .setArtist(book.people)
                     .setIsBrowsable(false)
                     .setIsPlayable(true)
                     .build()
@@ -122,13 +144,17 @@ class PlaybackService : MediaLibraryService() {
 
     private companion object {
         const val ROOT_ID = "root"
-        const val RESUME_ID = "resume"
     }
 }
 
 /** Mirrors the Spotify app's playback for Android; Dogear itself produces no audio. */
 @OptIn(UnstableApi::class)
-private class SpotifyPlayer(private val appState: AppState) : SimpleBasePlayer(Looper.getMainLooper()) {
+private class SpotifyPlayer(
+    private val appState: AppState,
+    private val onTick: () -> Unit,
+) : SimpleBasePlayer(Looper.getMainLooper()) {
+    /** Book chosen in Android Auto, started by the play command that follows. */
+    private var selectedUri: String? = null
 
     fun refresh() = invalidateState()
 
@@ -170,20 +196,28 @@ private class SpotifyPlayer(private val appState: AppState) : SimpleBasePlayer(L
             .build()
     }
 
-    // Only the active book can be selected, and Spotify needs no preparation.
     override fun handleSetMediaItems(
         mediaItems: List<MediaItem>,
         startIndex: Int,
         startPositionMs: Long,
-    ): ListenableFuture<*> = Futures.immediateVoidFuture()
+    ): ListenableFuture<*> {
+        selectedUri = mediaItems.singleOrNull()?.mediaId
+        return Futures.immediateVoidFuture()
+    }
 
+    // Spotify needs no preparation.
     override fun handlePrepare(): ListenableFuture<*> = Futures.immediateVoidFuture()
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
         // Android Auto only binds the service, so onStartCommand has not run yet.
-        if (playWhenReady) appState.onServiceStarted(::refresh)
+        if (playWhenReady) appState.onServiceStarted(onTick)
+        val selected = selectedUri
+        selectedUri = null
+        val alreadyPlaying = appState.isPlaying && !appState.starting
         val job: Job? = when {
             !playWhenReady -> appState.pause()
+            // Even while another book is starting: the last choice wins.
+            selected != null && !(alreadyPlaying && appState.isActive(selected)) -> appState.resumeBook(selected)
             appState.starting || appState.isPlaying -> null
             else -> appState.resumeActiveBook()
         }
