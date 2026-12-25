@@ -31,9 +31,9 @@ android {
 
     buildTypes {
         release {
+            // R8 limited to some packages broke Kotlin class access: IllegalAccessError at launch.
             optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                enable = false
             }
         }
     }
