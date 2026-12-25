@@ -190,10 +190,10 @@ private class SpotifyPlayer(
 
     override fun getState(): State {
         val builder = State.Builder().setAvailableCommands(
+            // Without COMMAND_GET_TIMELINE, or Android Auto shows a queue button for the single chapter.
             Player.Commands.Builder().addAll(
                 COMMAND_PLAY_PAUSE,
                 COMMAND_GET_CURRENT_MEDIA_ITEM,
-                COMMAND_GET_TIMELINE,
                 COMMAND_GET_METADATA,
                 COMMAND_SET_MEDIA_ITEM,
                 COMMAND_PREPARE,
