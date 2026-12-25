@@ -12,7 +12,13 @@ import java.net.URL
 class ApiException(val status: Int, message: String) : IOException("HTTP $status $message".trim())
 
 /** An album; Spotify does not mark audiobooks and radio plays as such. */
-data class Book(val uri: String, val title: String, val people: String, val parts: Int)
+data class Book(
+    val uri: String,
+    val title: String,
+    val people: String,
+    val parts: Int,
+    val coverUrl: String? = null,
+)
 
 data class Chapter(
     val index: Int,
@@ -81,6 +87,11 @@ class SpotifyApi(private val auth: SpotifyAuth) {
         people = json.optJSONArray("artists")?.objects().orEmpty()
             .filterNotNull().joinToString { it.optString("name") },
         parts = json.optInt("total_tracks"),
+        // Usually 640, 300 and 64 pixels wide; the middle one suits lists and the book page.
+        coverUrl = json.optJSONArray("images")?.objects().orEmpty().filterNotNull().let { images ->
+            images.filter { it.optInt("width") >= 200 }.minByOrNull { it.optInt("width") }
+                ?: images.firstOrNull()
+        }?.getString("url"),
     )
 
     private suspend fun get(path: String) = JSONObject(request("GET", path))

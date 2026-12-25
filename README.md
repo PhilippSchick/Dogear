@@ -58,6 +58,10 @@ the [Spotify Developer Terms](https://developer.spotify.com/terms). Spotify's
 [Developer Policy](https://developer.spotify.com/policy) also restricts commercial use of apps that
 control Spotify playback.
 
+The Spotify logo in `app/src/main/res/drawable/ic_spotify_logo.xml` is a trademark of Spotify AB and is
+not covered by this license either. It is used to attribute content as required by Spotify's
+[design guidelines](https://developer.spotify.com/documentation/design).
+
 ## Contributing
 
 Contributions are welcome. By submitting one, you agree to license it under the GNU GPL version 3

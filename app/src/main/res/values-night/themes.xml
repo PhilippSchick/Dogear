@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Avoids a white flash at launch in dark mode. -->
+    <style name="Theme.Dogear" parent="android:Theme.Material.NoActionBar" />
+</resources>

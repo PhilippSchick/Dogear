@@ -9,42 +9,32 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import onl.schick.dogear.ui.theme.DogearTheme
 
 class MainActivity : ComponentActivity() {
@@ -56,16 +46,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
             DogearTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    MainScreen(
-                        appState = appState,
-                        openLink = ::openLink,
-                        modifier = Modifier
-                            .padding(innerPadding)
-                            .consumeWindowInsets(innerPadding)
-                            .imePadding(),
-                    )
-                }
+                if (appState.loggedIn) MainScreen(appState, ::openLink) else LoginScreen(appState, ::openLink)
             }
         }
     }
@@ -99,234 +80,118 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Library, search and book page between the title bar and the player. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainScreen(appState: AppState, openLink: (Uri) -> Unit, modifier: Modifier = Modifier) {
+private fun MainScreen(appState: AppState, openLink: (Uri) -> Unit) {
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    // Kept here so both lists stay where they were while a book is open.
+    val libraryList = rememberLazyListState()
+    val searchList = rememberLazyListState()
     val book = appState.openBook
 
-    val searchOpen = appState.searching || appState.results != null
-    BackHandler(enabled = book != null || searchOpen) {
-        if (book != null) appState.closeBook() else appState.closeSearch()
-    }
-
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item { Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium) }
-        appState.message?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
-
-        if (!appState.loggedIn) {
-            item {
-                if (BuildConfig.SPOTIFY_CLIENT_ID.isEmpty()) {
-                    Text(stringResource(R.string.client_id_missing))
-                } else {
-                    Button(onClick = { openLink(appState.loginUri()) }) { Text(stringResource(R.string.login)) }
-                }
-            }
+    val goBack = {
+        if (book != null) {
+            appState.closeBook()
         } else {
-            item { ConnectionRow(appState) }
-            item { PlaybackCard(appState) }
-            if (book == null) {
-                searchItems(
-                    appState = appState,
-                    query = query,
-                    onQueryChange = { query = it },
-                )
-                if (!searchOpen) libraryItems(appState)
-            } else {
-                bookItems(appState, book, openLink)
-            }
+            appState.closeSearch()
+            searchOpen = false
+            query = ""
         }
+    }
+    BackHandler(enabled = book != null || searchOpen, onBack = goBack)
 
-        item {
-            HorizontalDivider()
-            Text(stringResource(R.string.diagnostics), style = MaterialTheme.typography.labelLarge)
-            appState.diagnostics.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-            Text(stringResource(R.string.content_by_spotify), style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-@Composable
-private fun ConnectionRow(appState: AppState) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            stringResource(if (appState.connected) R.string.spotify_connected else R.string.spotify_not_connected),
-            modifier = Modifier.weight(1f),
-        )
-        if (!appState.connected) TextButton(onClick = appState::connect) { Text(stringResource(R.string.connect)) }
-        TextButton(onClick = appState::logout) { Text(stringResource(R.string.logout)) }
-    }
-}
-
-@Composable
-private fun PlaybackCard(appState: AppState) {
-    val position = appState.activePosition
-    val live = appState.live
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (position == null) {
-                Text(stringResource(R.string.no_position))
-            } else {
-                Text(appState.activeBook?.title ?: stringResource(R.string.saved_book))
-                Text(stringResource(R.string.saved_position, position.chapterIndex + 1, formatTime(position.positionMs)))
-            }
-            Text(
-                when {
-                    appState.starting -> stringResource(R.string.now_starting)
-                    live == null -> stringResource(R.string.now_unknown)
-                    live.chapter == null -> stringResource(R.string.now_other)
-                    else -> stringResource(
-                        if (live.paused) R.string.now_paused else R.string.now_playing,
-                        live.chapter.index + 1,
-                        formatTime(live.positionMs),
-                    )
-                }
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { appState.resumeActiveBook() },
-                    enabled = position != null && appState.connected && !appState.starting,
-                ) { Text(stringResource(R.string.resume)) }
-                OutlinedButton(
-                    onClick = { appState.pause() },
-                    enabled = live != null && !live.paused && !appState.starting,
-                ) { Text(stringResource(R.string.pause)) }
-            }
-        }
-    }
-}
-
-private fun LazyListScope.searchItems(
-    appState: AppState,
-    query: String,
-    onQueryChange: (String) -> Unit,
-) {
-    item {
-        val search = { appState.search(query) }
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            label = { Text(stringResource(R.string.search_hint)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { search() }),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Button(onClick = search, enabled = query.isNotBlank() && !appState.searching) {
-            Text(stringResource(R.string.search))
-        }
-    }
-    val results = appState.results
-    if (appState.searching || results != null) {
-        item { TextButton(onClick = appState::closeSearch) { Text(stringResource(R.string.back_to_library)) } }
-    }
-    if (results != null && results.isEmpty()) item { Text(stringResource(R.string.no_results)) }
-    items(results.orEmpty(), key = { it.uri }) { book ->
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clickable { appState.open(book) }
-                .padding(vertical = 8.dp)
-        ) {
-            Text(book.title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                pluralStringResource(R.plurals.author_and_parts, book.parts, book.people, book.parts),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-    }
-    if (appState.searching) item { Text(stringResource(R.string.loading)) }
-    if (results != null && appState.hasMore && !appState.searching) {
-        item { TextButton(onClick = appState::loadMore) { Text(stringResource(R.string.load_more)) } }
-    }
-}
-
-private fun LazyListScope.libraryItems(appState: AppState) {
-    item { Text(stringResource(R.string.library), style = MaterialTheme.typography.titleLarge) }
-    if (appState.library.isEmpty()) item { Text(stringResource(R.string.library_empty)) }
-    items(appState.library, key = { it }) { uri ->
-        val book = appState.libraryBooks[uri]
-        val position = appState.savedPosition(uri)
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clickable { appState.openFromLibrary(uri) }
-                .padding(vertical = 8.dp)
-        ) {
-            Text(book?.title ?: stringResource(R.string.saved_book), style = MaterialTheme.typography.titleMedium)
-            if (book != null) {
-                Text(
-                    pluralStringResource(R.plurals.author_and_parts, book.parts, book.people, book.parts),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            Text(
-                if (position == null) stringResource(R.string.not_started)
-                else stringResource(R.string.saved_position, position.chapterIndex + 1, formatTime(position.positionMs)),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-    }
-}
-
-private fun LazyListScope.bookItems(
-    appState: AppState,
-    book: Book,
-    openLink: (Uri) -> Unit,
-) {
-    val chapters = appState.openChapters
-    item {
-        TextButton(onClick = appState::closeBook) { Text(stringResource(R.string.back)) }
-        Text(book.title, style = MaterialTheme.typography.titleLarge)
-        Text(book.people)
-        TextButton(onClick = { openLink(Uri.parse(book.uri)) }) {
-            Text(stringResource(R.string.open_in_spotify))
-        }
-        val saved = book.uri in appState.library
-        TextButton(
-            onClick = { if (saved) appState.removeFromLibrary(book.uri) else appState.addToLibrary(book.uri) },
-        ) { Text(stringResource(if (saved) R.string.library_remove else R.string.library_add)) }
-        appState.openPosition?.let { position ->
-            Button(
-                onClick = appState::resumeOpenBook,
-                enabled = appState.connected && !appState.starting && chapters != null,
-            ) {
-                Text(stringResource(R.string.resume_at, position.chapterIndex + 1, formatTime(position.positionMs)))
-            }
-        }
-    }
-    if (chapters == null) item { Text(stringResource(R.string.chapters_unavailable)) }
-    items(chapters.orEmpty(), key = { it.index }) { chapter ->
-        val progress = appState.openProgress[chapter.index]
-        val duration = formatTime(chapter.durationMs)
-        Column(Modifier.fillMaxWidth()) {
-            Text("${chapter.index + 1}. ${chapter.title}")
-            Text(
-                when {
-                    !chapter.playable -> stringResource(R.string.chapter_locked, duration)
-                    progress == null -> duration
-                    progress == FINISHED -> stringResource(R.string.chapter_finished, duration)
-                    else -> stringResource(R.string.chapter_started, formatTime(progress), duration)
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    when {
+                        book != null -> Text(book.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        searchOpen -> SearchField(query, { query = it }) { appState.search(query) }
+                        else -> Text(stringResource(R.string.app_name))
+                    }
                 },
-                style = MaterialTheme.typography.bodySmall,
+                navigationIcon = {
+                    if (book != null || searchOpen) {
+                        IconButton(onClick = goBack) {
+                            Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
+                        }
+                    }
+                },
+                actions = {
+                    if (book == null && !searchOpen) {
+                        IconButton(onClick = { searchOpen = true }) {
+                            Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search))
+                        }
+                        MainMenu(appState)
+                    }
+                },
             )
-            if (progress != null) {
-                LinearProgressIndicator(
-                    // FINISHED is larger than any duration and therefore fills the bar.
-                    progress = { (progress.toFloat() / chapter.durationMs.coerceAtLeast(1)).coerceAtMost(1f) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                )
-            }
-            OutlinedButton(
-                onClick = { appState.play(chapter) },
-                enabled = appState.connected && !appState.starting,
-            ) {
-                val started = progress != null && progress != FINISHED
-                Text(stringResource(if (started) R.string.resume else R.string.play))
+        },
+        bottomBar = { BottomBar(appState, openLink) },
+    ) { padding ->
+        Column(
+            Modifier
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding()
+        ) {
+            appState.message?.let { MessageCard(appState, it) }
+            when {
+                book != null -> key(book.uri) { BookScreen(appState, book) }
+                searchOpen -> SearchScreen(appState, searchList)
+                else -> LibraryScreen(appState, libraryList, onSearch = { searchOpen = true })
             }
         }
+    }
+}
+
+@Composable
+private fun MainMenu(appState: AppState) {
+    var menuOpen by remember { mutableStateOf(false) }
+    var diagnosticsOpen by rememberSaveable { mutableStateOf(false) }
+    var logoutOpen by rememberSaveable { mutableStateOf(false) }
+
+    IconButton(onClick = { menuOpen = true }) {
+        Icon(painterResource(R.drawable.ic_more), stringResource(R.string.menu))
+    }
+    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+        if (!appState.connected) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.connect)) },
+                onClick = { menuOpen = false; appState.connect() },
+            )
+        }
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.diagnostics)) },
+            onClick = { menuOpen = false; diagnosticsOpen = true },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.logout)) },
+            onClick = { menuOpen = false; logoutOpen = true },
+        )
+    }
+
+    if (diagnosticsOpen) {
+        AlertDialog(
+            onDismissRequest = { diagnosticsOpen = false },
+            title = { Text(stringResource(R.string.diagnostics)) },
+            text = { Text(appState.diagnostics.joinToString("\n")) },
+            confirmButton = {
+                TextButton(onClick = { diagnosticsOpen = false }) { Text(stringResource(R.string.close)) }
+            },
+        )
+    }
+    if (logoutOpen) {
+        AlertDialog(
+            onDismissRequest = { logoutOpen = false },
+            title = { Text(stringResource(R.string.logout_question)) },
+            text = { Text(stringResource(R.string.logout_warning)) },
+            confirmButton = { TextButton(onClick = appState::logout) { Text(stringResource(R.string.logout)) } },
+            dismissButton = {
+                TextButton(onClick = { logoutOpen = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
     }
 }

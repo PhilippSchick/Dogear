@@ -3,22 +3,19 @@
 
     <!-- Login and connection -->
     <string name="login">Log in with Spotify</string>
+    <string name="login_intro">Remembers where you stopped in your audiobooks on Spotify.</string>
     <string name="logout">Log out</string>
+    <string name="logout_question">Log out?</string>
+    <string name="logout_warning">This also deletes your library and all saved positions from this phone.</string>
     <string name="logged_out">Logged out, saved data deleted.</string>
     <string name="connect">Connect</string>
-    <string name="spotify_connected">Spotify app: connected</string>
-    <string name="spotify_not_connected">Spotify app: not connected</string>
     <string name="client_id_missing">Client ID missing: add spotify.clientId to local.properties.</string>
 
     <!-- Playback. Times are already formatted, e.g. 1:02:03. -->
-    <string name="no_position">No position saved yet</string>
     <string name="saved_book">Saved book</string>
-    <string name="saved_position">Saved: part %1$d, %2$s</string>
-    <string name="now_starting">Starting …</string>
-    <string name="now_unknown">Now: unknown</string>
-    <string name="now_other">Now: something else, your position stays unchanged</string>
-    <string name="now_playing">Now: part %1$d, %2$s</string>
-    <string name="now_paused">Now: part %1$d, %2$s (paused)</string>
+    <string name="saved_position">Part %1$d, %2$s</string>
+    <!-- %2$s is the position in the part, %3$s its duration -->
+    <string name="player_position">Part %1$d · %2$s of %3$s</string>
     <string name="resume">Resume</string>
     <string name="resume_at">Resume: part %1$d, %2$s</string>
     <string name="pause">Pause</string>
@@ -28,11 +25,8 @@
     <string name="search_hint">Title or author</string>
     <string name="search">Search</string>
     <string name="no_results">No results</string>
-    <string name="loading">Loading …</string>
     <string name="load_more">Load more</string>
-    <string name="back">← Back</string>
-    <string name="open_in_spotify">Open in Spotify</string>
-    <string name="chapters_unavailable">Chapters are loading or unavailable.</string>
+    <string name="chapters_unavailable">The chapters could not be loaded.</string>
     <!-- %1$s is the duration of the chapter -->
     <string name="chapter_locked">%1$s · not playable according to Spotify</string>
     <!-- %1$s is the duration of the chapter -->
@@ -46,15 +40,22 @@
     </plurals>
 
     <!-- Library: the books the user has saved -->
-    <string name="library">Library</string>
-    <string name="library_empty">No books yet. Search for one and add it, or just start playing it.</string>
+    <string name="library_empty">Your library is empty. Search for a book and add it, or just start playing it.</string>
     <string name="library_add">Add to library</string>
     <string name="library_remove">Remove from library</string>
-    <string name="back_to_library">← Back to library</string>
     <string name="not_started">Not started</string>
 
-    <string name="diagnostics">Diagnostics (no Spotify content)</string>
+    <!-- Menus and dialogs -->
+    <string name="back">Back</string>
+    <string name="menu">More options</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="retry">Try again</string>
+    <string name="diagnostics">Diagnostics</string>
+    <!-- Description of the Spotify logo for screen readers -->
     <string name="content_by_spotify">Content provided by Spotify</string>
+    <!-- Wording prescribed by Spotify's design guidelines -->
+    <string name="open_spotify">OPEN SPOTIFY</string>
 
     <!-- What failed. %1$s is one of the reasons below or a technical text. -->
     <string name="login_failed">Login failed: %1$s</string>

@@ -70,6 +70,8 @@ class AppState private constructor(private val app: Context) {
         private set
     var openProgress by mutableStateOf<Map<Int, Long>>(emptyMap())
         private set
+    var openLoading by mutableStateOf(false)
+        private set
     private var openJob: Job? = null
 
     /** Book whose position is being tracked. */
@@ -405,6 +407,7 @@ class AppState private constructor(private val app: Context) {
         openPosition = store.load(book.uri)
         openProgress = store.loadProgress(book.uri)
         openJob?.cancel()
+        openLoading = true
         openJob = scope.launch {
             val label = "Chapters"
             attempt(label, R.string.chapters_failed) {
@@ -412,6 +415,7 @@ class AppState private constructor(private val app: Context) {
                 openChapters = chapters
                 log("$label: ok, ${chapters.size} loaded, ${chapters.count { !it.playable }} locked")
             }
+            openLoading = false
         }
     }
 
@@ -597,6 +601,10 @@ class AppState private constructor(private val app: Context) {
     }
 
     // --- Messages ---
+
+    fun dismissMessage() {
+        message = null
+    }
 
     /** [label] goes to the untranslated diagnostics, [failed] is shown to the user. */
     private suspend fun attempt(label: String, @StringRes failed: Int, block: suspend () -> Unit) = try {

@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.os.Looper
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -174,6 +175,7 @@ private class SpotifyPlayer(
         val metadata = MediaMetadata.Builder()
             .setTitle(chapter.title)
             .setArtist(appState.activeBook?.title)
+            .setArtworkUri(appState.activeBook?.coverUrl?.toUri())
             .build()
         val item = MediaItem.Builder().setMediaId(chapter.uri).setMediaMetadata(metadata).build()
         return builder
