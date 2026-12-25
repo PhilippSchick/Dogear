@@ -1,3 +1,5 @@
+<img src="docs/logo.png" alt="Dogear logo" width="128">
+
 # Dogear
 
 Dogear is an Android app that remembers where you stopped in audiobooks on Spotify.
@@ -5,6 +7,17 @@ It finds audiobooks published as albums, saves your chapter and position for eac
 there, on the phone or from Android Auto. Playback itself stays in the Spotify app.
 
 Dogear is an independent project and is not affiliated with or endorsed by Spotify.
+
+## Features
+
+- **Library:** keep several audiobooks, each with its own position and the progress of the whole book.
+- **Chapters:** see which chapters are finished or started, and continue each one where you left off.
+- **Listening in between:** play music in Spotify without losing your place in the book.
+- **Player:** seek within the chapter, or use the notification to skip 15 seconds or a whole chapter.
+- **Android Auto:** choose a book from your library, resume it and skip while driving.
+- **Privacy:** no ads and no tracking. Your library and positions are stored on your phone.
+
+Dogear finds only albums, not the audiobooks in Spotify's own audiobook section.
 
 ## Requirements
 
@@ -27,7 +40,8 @@ Dogear is an independent project and is not affiliated with or endorsed by Spoti
    and put it in `app/libs/`.
 2. Create an app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) with
    the redirect URI `onl.schick.dogear://callback`, the package name `onl.schick.dogear` and the
-   SHA-1 fingerprint of your signing key.
+   SHA-1 fingerprint of your signing key. `./gradlew signingReport` shows the fingerprint. Add everyone
+   who will use the app under user management; Spotify allows up to five people for personal apps.
 3. Add its client ID to `local.properties`:
 
    ```properties
@@ -35,6 +49,11 @@ Dogear is an independent project and is not affiliated with or endorsed by Spoti
    ```
 
 4. Run `./gradlew assembleDebug`. The APK ends up in `app/build/outputs/apk/debug/`.
+
+To try Android Auto without a car, use the
+[Desktop Head Unit](https://developer.android.com/training/cars/testing/dhu). Android Auto shows apps
+that were not installed from the Play Store only after you turn on "Unknown sources" in its developer
+settings.
 
 ## License
 
