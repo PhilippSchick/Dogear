@@ -40,6 +40,36 @@ class PositionsTest {
     }
 
     @Test
+    fun `Library starts with the albums that already have a position`() {
+        val keys = setOf("active", "pos:spotify:album:a", "pos:spotify:show:b")
+        assertEquals(listOf("spotify:album:a"), libraryFrom(null, keys))
+        assertEquals(listOf("spotify:album:c", "spotify:album:d"), libraryFrom("spotify:album:c spotify:album:d", keys))
+        // Removing the last book must not bring the old ones back.
+        assertEquals(emptyList<String>(), libraryFrom("", keys))
+    }
+
+    @Test
+    fun `Progress is derived from the old position only until it is saved`() {
+        val position = Position(2, "spotify:track:ccc", 5_000)
+        assertEquals(mapOf(0 to FINISHED, 1 to FINISHED, 2 to 5_000L), progressFrom(null, position))
+        assertEquals(mapOf(0 to FINISHED, 2 to 7_000L), progressFrom("0=$FINISHED 2=7000", position))
+        // A new book started in the middle.
+        assertEquals(emptyMap<Int, Long>(), progressFrom("", position))
+        assertEquals(emptyMap<Int, Long>(), progressFrom(null, null))
+    }
+
+    @Test
+    fun `Chapter is finished near its end and stays finished`() {
+        val started = advance(emptyMap(), chapters[0], 30_000)
+        assertEquals(mapOf(0 to 30_000L), started)
+        val finished = advance(started, chapters[0], 45_000)
+        assertEquals(mapOf(0 to FINISHED), finished)
+        assertEquals(finished, advance(finished, chapters[0], 1_000))
+        val short = Chapter(3, "spotify:track:ddd", "Intro", 10_000, true)
+        assertEquals(mapOf(3 to 1_000L), advance(emptyMap(), short, 1_000))
+    }
+
+    @Test
     fun `Zeit lesen`() {
         assertEquals(750_000L, parseTime("12:30"))
         assertEquals(3_723_000L, parseTime(" 1:02:03 "))

@@ -7,7 +7,7 @@ import kotlin.math.abs
 
 data class Position(val chapterIndex: Int, val chapterUri: String, val positionMs: Long)
 
-/** Stores only ID, chapter number and position per book, no titles or covers. */
+/** Stores only IDs, chapter numbers and positions per book, no titles or covers. */
 class PositionStore(context: Context) {
     private val prefs = context.getSharedPreferences("positions", Context.MODE_PRIVATE)
 
@@ -24,16 +24,56 @@ class PositionStore(context: Context) {
         get() = prefs.getBoolean("tracking", false)
         set(value) = prefs.edit { putBoolean("tracking", value) }
 
+    /** URIs of the saved books, most recently added or started first. */
+    var library: List<String>
+        get() = libraryFrom(prefs.getString("library", null), prefs.all.keys)
+        set(value) = prefs.edit { putString("library", value.joinToString(" ")) }
+
     fun load(bookUri: String): Position? {
         val parts = prefs.getString("pos:$bookUri", null)?.split('|') ?: return null
         return Position(parts[0].toInt(), parts[1], parts[2].toLong())
     }
 
-    fun save(bookUri: String, position: Position) = prefs.edit {
+    /** Last known state per chapter index: a position in ms or [FINISHED]. */
+    fun loadProgress(bookUri: String): Map<Int, Long> =
+        progressFrom(prefs.getString("progress:$bookUri", null), load(bookUri))
+
+    fun save(bookUri: String, position: Position, progress: Map<Int, Long>) = prefs.edit {
         putString("pos:$bookUri", "${position.chapterIndex}|${position.chapterUri}|${position.positionMs}")
+        putString("progress:$bookUri", progress.entries.joinToString(" ") { "${it.key}=${it.value}" })
     }
 
     fun clear() = prefs.edit { clear() }
+}
+
+/** Before the library existed only positions were saved, so [saved] is null and their albums are used. */
+fun libraryFrom(saved: String?, keys: Set<String>): List<String> =
+    saved?.split(' ')?.filter { it.isNotEmpty() }
+        ?: keys.filter { it.startsWith("pos:spotify:album:") }.map { it.removePrefix("pos:") }
+
+const val FINISHED = Long.MAX_VALUE
+
+// Spotify's crossfade can skip up to the last 12 seconds, and progress is only saved every 5 seconds.
+private const val FINISHED_MARGIN_MS = 20_000L
+
+/** Books from before progress was saved have only a [position]; assume everything before it was heard. */
+fun progressFrom(saved: String?, position: Position?): Map<Int, Long> = when {
+    saved != null -> saved.split(' ').filter { it.isNotEmpty() }.associate {
+        val (index, ms) = it.split('=')
+        index.toInt() to ms.toLong()
+    }
+    position != null -> (0 until position.chapterIndex).associateWith { FINISHED } +
+        (position.chapterIndex to position.positionMs)
+    else -> emptyMap()
+}
+
+/** A finished chapter stays finished, even when it is played again. */
+fun advance(progress: Map<Int, Long>, chapter: Chapter, positionMs: Long): Map<Int, Long> = when {
+    progress[chapter.index] == FINISHED -> progress
+    // Very short chapters need at least half their length.
+    positionMs >= maxOf(chapter.durationMs - FINISHED_MARGIN_MS, chapter.durationMs / 2) ->
+        progress + (chapter.index to FINISHED)
+    else -> progress + (chapter.index to positionMs)
 }
 
 /** Chapter for the playing URI, or null if something else such as music is playing. */

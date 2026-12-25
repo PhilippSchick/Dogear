@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -104,7 +105,10 @@ private fun MainScreen(appState: AppState, openLink: (Uri) -> Unit, modifier: Mo
     var startText by rememberSaveable { mutableStateOf("0:00") }
     val book = appState.openBook
 
-    BackHandler(enabled = book != null) { appState.closeBook() }
+    val searchOpen = appState.searching || appState.results != null
+    BackHandler(enabled = book != null || searchOpen) {
+        if (book != null) appState.closeBook() else appState.closeSearch()
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -131,6 +135,7 @@ private fun MainScreen(appState: AppState, openLink: (Uri) -> Unit, modifier: Mo
                     query = query,
                     onQueryChange = { query = it },
                 )
+                if (!searchOpen) libraryItems(appState)
             } else {
                 bookItems(appState, book, startText, { startText = it }, openLink)
             }
@@ -216,6 +221,9 @@ private fun LazyListScope.searchItems(
         }
     }
     val results = appState.results
+    if (appState.searching || results != null) {
+        item { TextButton(onClick = appState::closeSearch) { Text(stringResource(R.string.back_to_library)) } }
+    }
     if (results != null && results.isEmpty()) item { Text(stringResource(R.string.no_results)) }
     items(results.orEmpty(), key = { it.uri }) { book ->
         Column(
@@ -237,6 +245,34 @@ private fun LazyListScope.searchItems(
     }
 }
 
+private fun LazyListScope.libraryItems(appState: AppState) {
+    item { Text(stringResource(R.string.library), style = MaterialTheme.typography.titleLarge) }
+    if (appState.library.isEmpty()) item { Text(stringResource(R.string.library_empty)) }
+    items(appState.library, key = { it }) { uri ->
+        val book = appState.libraryBooks[uri]
+        val position = appState.savedPosition(uri)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clickable { appState.openFromLibrary(uri) }
+                .padding(vertical = 8.dp)
+        ) {
+            Text(book?.title ?: stringResource(R.string.saved_book), style = MaterialTheme.typography.titleMedium)
+            if (book != null) {
+                Text(
+                    pluralStringResource(R.plurals.author_and_parts, book.parts, book.people, book.parts),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            Text(
+                if (position == null) stringResource(R.string.not_started)
+                else stringResource(R.string.saved_position, position.chapterIndex + 1, formatTime(position.positionMs)),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
 private fun LazyListScope.bookItems(
     appState: AppState,
     book: Book,
@@ -247,12 +283,16 @@ private fun LazyListScope.bookItems(
     val startMs = parseTime(startText)
     val chapters = appState.openChapters
     item {
-        TextButton(onClick = appState::closeBook) { Text(stringResource(R.string.back_to_search)) }
+        TextButton(onClick = appState::closeBook) { Text(stringResource(R.string.back)) }
         Text(book.title, style = MaterialTheme.typography.titleLarge)
         Text(book.people)
         TextButton(onClick = { openLink(Uri.parse(book.uri)) }) {
             Text(stringResource(R.string.open_in_spotify))
         }
+        val saved = book.uri in appState.library
+        TextButton(
+            onClick = { if (saved) appState.removeFromLibrary(book.uri) else appState.addToLibrary(book.uri) },
+        ) { Text(stringResource(if (saved) R.string.library_remove else R.string.library_add)) }
         appState.openPosition?.let { position ->
             Button(
                 onClick = appState::resumeOpenBook,
@@ -273,14 +313,26 @@ private fun LazyListScope.bookItems(
     if (chapters == null) item { Text(stringResource(R.string.chapters_unavailable)) }
     items(chapters.orEmpty(), key = { it.index }) { chapter ->
         val enabled = startMs != null && appState.connected && !appState.starting
+        val progress = appState.openProgress[chapter.index]
+        val duration = formatTime(chapter.durationMs)
         Column(Modifier.fillMaxWidth()) {
             Text("${chapter.index + 1}. ${chapter.title}")
             Text(
-                formatTime(chapter.durationMs).let {
-                    if (chapter.playable) it else stringResource(R.string.chapter_locked, it)
+                when {
+                    !chapter.playable -> stringResource(R.string.chapter_locked, duration)
+                    progress == null -> duration
+                    progress == FINISHED -> stringResource(R.string.chapter_finished, duration)
+                    else -> stringResource(R.string.chapter_started, formatTime(progress), duration)
                 },
                 style = MaterialTheme.typography.bodySmall,
             )
+            if (progress != null) {
+                LinearProgressIndicator(
+                    // FINISHED is larger than any duration and therefore fills the bar.
+                    progress = { (progress.toFloat() / chapter.durationMs.coerceAtLeast(1)).coerceAtMost(1f) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                )
+            }
             OutlinedButton(
                 onClick = { startMs?.let { appState.play(chapter, it) } },
                 enabled = enabled,

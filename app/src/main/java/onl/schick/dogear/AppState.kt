@@ -8,6 +8,7 @@ import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.spotify.protocol.types.PlayerState
@@ -54,12 +55,20 @@ class AppState private constructor(private val app: Context) {
     private var searchOffset = 0
     private var searchJob: Job? = null
 
+    /** URIs of the saved books; their titles are not stored and arrive later in [libraryBooks]. */
+    var library by mutableStateOf(store.library)
+        private set
+    val libraryBooks = mutableStateMapOf<String, Book>()
+    private var libraryJob: Job? = null
+
     /** Book open in the UI, not necessarily the one playing. */
     var openBook by mutableStateOf<Book?>(null)
         private set
     var openChapters by mutableStateOf<List<Chapter>?>(null)
         private set
     var openPosition by mutableStateOf<Position?>(null)
+        private set
+    var openProgress by mutableStateOf<Map<Int, Long>>(emptyMap())
         private set
     private var openJob: Job? = null
 
@@ -114,12 +123,13 @@ class AppState private constructor(private val app: Context) {
                 log("Login: ok")
                 remote.connect(askUser = false)
                 loadActiveBook()
+                loadLibrary()
             }
         }
     }
 
     fun logout() {
-        listOf(searchJob, openJob, activeJob, startJob).forEach { it?.cancel() }
+        listOf(searchJob, libraryJob, openJob, activeJob, startJob).forEach { it?.cancel() }
         stopService()
         remote.disconnect()
         auth.logout()
@@ -129,9 +139,12 @@ class AppState private constructor(private val app: Context) {
         searching = false
         results = null
         hasMore = false
+        library = emptyList()
+        libraryBooks.clear()
         openBook = null
         openChapters = null
         openPosition = null
+        openProgress = emptyMap()
         activeBook = null
         activePosition = null
         activeUri = null
@@ -144,7 +157,10 @@ class AppState private constructor(private val app: Context) {
     fun onStart() {
         visible = true
         ensureLoop()
-        if (loggedIn) remote.connect(askUser = false)
+        if (loggedIn) {
+            remote.connect(askUser = false)
+            loadLibrary()
+        }
     }
 
     fun onStop() {
@@ -273,13 +289,20 @@ class AppState private constructor(private val app: Context) {
         val now = SystemClock.elapsedRealtime()
         if (!force && now - lastSaved < SAVE_INTERVAL_MS) return
         lastSaved = now
-        savePosition(uri, Position(chapter.index, chapter.uri, current.positionMs))
+        savePosition(
+            uri,
+            Position(chapter.index, chapter.uri, current.positionMs),
+            advance(store.loadProgress(uri), chapter, current.positionMs),
+        )
     }
 
-    private fun savePosition(uri: String, position: Position) {
-        store.save(uri, position)
+    private fun savePosition(uri: String, position: Position, progress: Map<Int, Long>) {
+        store.save(uri, position, progress)
         activePosition = position
-        if (openBook?.uri == uri) openPosition = position
+        if (openBook?.uri == uri) {
+            openPosition = position
+            openProgress = progress
+        }
     }
 
     // --- Search and chapters ---
@@ -311,10 +334,62 @@ class AppState private constructor(private val app: Context) {
         }
     }
 
+    fun closeSearch() {
+        searchJob?.cancel()
+        searching = false
+        results = null
+        hasMore = false
+    }
+
+    // --- Library ---
+
+    /** Adds the book or moves it to the front. */
+    fun addToLibrary(uri: String) {
+        updateLibrary(listOf(uri) + (library - uri))
+        loadLibrary()
+    }
+
+    /** Keeps the position, so adding the book again resumes where it stopped. */
+    fun removeFromLibrary(uri: String) = updateLibrary(library - uri)
+
+    private fun updateLibrary(uris: List<String>) {
+        store.library = uris
+        library = uris
+    }
+
+    fun savedPosition(uri: String): Position? {
+        // Read first so the UI also updates while the active book is playing.
+        val active = activePosition
+        return if (uri == activeUri) active else store.load(uri)
+    }
+
+    /** Loads the missing titles. */
+    // shortcut: one request per book and app start, load only visible rows once libraries get large
+    private fun loadLibrary() {
+        libraryJob?.cancel()
+        libraryJob = scope.launch {
+            attempt("Library", R.string.library_failed) {
+                (library - libraryBooks.keys).forEach { uri ->
+                    try {
+                        libraryBooks[uri] = api.book(uri)
+                    } catch (e: ApiException) {
+                        // One withdrawn album must not hide the others.
+                        if (e.status != 404) throw e
+                    }
+                }
+            }
+        }
+    }
+
+    /** Without a loaded title the book still opens, so it can be removed. */
+    fun openFromLibrary(uri: String) =
+        open(libraryBooks[uri] ?: Book(uri, app.getString(R.string.saved_book), "", 0))
+
     fun open(book: Book) {
         openBook = book
         openChapters = null
         openPosition = store.load(book.uri)
+        openProgress = store.loadProgress(book.uri)
         openJob?.cancel()
         openJob = scope.launch {
             val label = "Chapters"
@@ -388,6 +463,7 @@ class AppState private constructor(private val app: Context) {
         activeUri = bookUri
         activate()
         activePosition = store.load(bookUri)
+        addToLibrary(bookUri)
         // Right away, while the app is still visible: Android forbids the start from the background.
         startService()
 
@@ -417,7 +493,7 @@ class AppState private constructor(private val app: Context) {
                     remote.play(bookUri, target.chapterIndex)
                 }
                 awaitTarget(target)
-                savePosition(bookUri, target)
+                savePosition(bookUri, target, store.loadProgress(bookUri))
                 store.tracking = true
                 log("$label: ok")
             }
