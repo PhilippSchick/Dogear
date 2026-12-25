@@ -1,0 +1,523 @@
+package onl.schick.dogear
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.SystemClock
+import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.spotify.protocol.types.PlayerState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+
+/** What Spotify currently reports. [chapter] is null if anything but the active book is playing. */
+data class Live(val chapter: Chapter?, val positionMs: Long, val paused: Boolean)
+
+/** App state, one per process, shared by the UI and [PlaybackService]. */
+class AppState private constructor(private val app: Context) {
+    private val scope = MainScope()
+    private val auth = SpotifyAuth(app)
+    private val api = SpotifyApi(auth)
+    private val store = PositionStore(app)
+    private val remote = SpotifyRemote(app, ::onRemoteChange)
+
+    var loggedIn by mutableStateOf(auth.isLoggedIn)
+        private set
+    var connected by mutableStateOf(false)
+        private set
+    var message by mutableStateOf<String?>(null)
+        private set
+    var starting by mutableStateOf(false)
+        private set
+    var live by mutableStateOf<Live?>(null)
+        private set
+
+    /** Technical messages without titles, names or other Spotify content. */
+    val diagnostics = mutableStateListOf<String>()
+
+    var searching by mutableStateOf(false)
+        private set
+    var results by mutableStateOf<List<Book>?>(null)
+        private set
+    var hasMore by mutableStateOf(false)
+        private set
+    private var lastSearch = ""
+    private var searchOffset = 0
+    private var searchJob: Job? = null
+
+    /** Book open in the UI, not necessarily the one playing. */
+    var openBook by mutableStateOf<Book?>(null)
+        private set
+    var openChapters by mutableStateOf<List<Chapter>?>(null)
+        private set
+    var openPosition by mutableStateOf<Position?>(null)
+        private set
+    private var openJob: Job? = null
+
+    /** Book whose position is being tracked. */
+    var activeBook by mutableStateOf<Book?>(null)
+        private set
+    var activePosition by mutableStateOf<Position?>(null)
+        private set
+    // Without a saved position there is nothing to resume.
+    private var activeUri: String? = store.activeBookUri?.takeIf { store.load(it) != null }
+    private var activeChapters: List<Chapter> = emptyList()
+    private var activeJob: Job? = null
+
+    private var startJob: Job? = null
+    private var startTarget: Position? = null
+    private var lastSaved = 0L
+
+    private val serviceIntent = Intent(app, PlaybackService::class.java)
+    private var visible = false
+    private var serviceActive = false
+    private var onTick: (() -> Unit)? = null
+    private var loopJob: Job? = null
+    private var lastBusy = 0L
+    private var reconnectTried = false
+
+    /** The active book is playing and being tracked. */
+    val isPlaying get() = live?.let { it.chapter != null && !it.paused } == true && store.tracking
+
+    /** Chapter and position for the media controls; already the target while starting. */
+    val currentPosition: Position?
+        get() = if (starting) startTarget else live?.let { now ->
+            now.chapter?.let { Position(it.index, it.uri, now.positionMs) }
+        } ?: activePosition
+    val currentChapter: Chapter?
+        get() = currentPosition?.let { position -> activeChapters.find { it.index == position.chapterIndex } }
+
+    init {
+        activePosition = activeUri?.let(store::load)
+        if (loggedIn) loadActiveBook()
+    }
+
+    // --- Login ---
+
+    fun loginUri(): Uri = auth.loginUri()
+
+    fun handleCallback(uri: Uri) {
+        scope.launch {
+            attempt("Login", R.string.login_failed) {
+                auth.handleCallback(uri)
+                loggedIn = true
+                message = null
+                log("Login: ok")
+                remote.connect(askUser = false)
+                loadActiveBook()
+            }
+        }
+    }
+
+    fun logout() {
+        listOf(searchJob, openJob, activeJob, startJob).forEach { it?.cancel() }
+        stopService()
+        remote.disconnect()
+        auth.logout()
+        store.clear()
+        loggedIn = false
+        starting = false
+        searching = false
+        results = null
+        hasMore = false
+        openBook = null
+        openChapters = null
+        openPosition = null
+        activeBook = null
+        activePosition = null
+        activeUri = null
+        activeChapters = emptyList()
+        message = app.getString(R.string.logged_out)
+    }
+
+    // --- Connection to the Spotify app ---
+
+    fun onStart() {
+        visible = true
+        ensureLoop()
+        if (loggedIn) remote.connect(askUser = false)
+    }
+
+    fun onStop() {
+        visible = false
+        live?.let { track(it, force = true) }
+    }
+
+    fun onServiceStarted(onTick: () -> Unit) {
+        serviceActive = true
+        this.onTick = onTick
+        ensureLoop()
+    }
+
+    fun onServiceStopped() {
+        serviceActive = false
+        onTick = null
+    }
+
+    private fun startService() {
+        if (serviceActive) return
+        serviceActive = true
+        app.startService(serviceIntent)
+    }
+
+    private fun stopService() {
+        serviceActive = false
+        app.stopService(serviceIntent)
+    }
+
+    /** Polls Spotify while the app is visible or the service is running, then disconnects. */
+    private fun ensureLoop() {
+        lastBusy = SystemClock.elapsedRealtime()
+        if (loopJob?.isActive == true) return
+        loopJob = scope.launch {
+            while (visible || serviceActive) {
+                tick()
+                delay(1000)
+            }
+            // Let Spotify shut down once Dogear no longer needs it.
+            remote.disconnect()
+        }
+    }
+
+    /** Title of the book to resume, or null if there is none. */
+    suspend fun resumableTitle(): String? {
+        activeJob?.join()
+        if (!loggedIn || activePosition == null) return null
+        return activeBook?.title ?: app.getString(R.string.saved_book)
+    }
+
+    /** In the car playback may start while the app was never opened. */
+    private suspend fun ensureConnected() {
+        if (connected) return
+        remote.connect(askUser = false)
+        withTimeoutOrNull(15_000) {
+            while (!connected) delay(200)
+        } ?: throw AppException(R.string.error_not_connected)
+    }
+
+    private suspend fun tick() {
+        if (connected) {
+            try {
+                update(remote.state())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("Position: ${e.javaClass.simpleName}")
+                live = null
+            }
+        }
+        onTick?.invoke()
+        val now = SystemClock.elapsedRealtime()
+        if (visible || starting || isPlaying) lastBusy = now
+        if (visible && isPlaying) startService()
+        if (now - lastBusy > IDLE_TIMEOUT_MS) stopService()
+    }
+
+    fun connect() {
+        message = null
+        remote.connect(askUser = true)
+    }
+
+    private fun onRemoteChange(isConnected: Boolean, error: Throwable?) {
+        connected = isConnected
+        live = null
+        if (error != null) {
+            log("App Remote: ${error.javaClass.simpleName}")
+            message = app.getString(R.string.connection_failed, error.javaClass.simpleName)
+            // Only once: do not keep reopening Spotify after the user has closed it.
+            if (serviceActive && !reconnectTried) {
+                reconnectTried = true
+                scope.launch {
+                    delay(10_000)
+                    if (serviceActive && !connected) remote.connect(askUser = false)
+                }
+            }
+        }
+        if (isConnected) {
+            log("App Remote: connected")
+            message = null
+            reconnectTried = false
+        }
+    }
+
+    private fun update(state: PlayerState) {
+        val previous = live
+        val current = Live(
+            chapter = playingChapter(state),
+            positionMs = state.playbackPosition,
+            paused = state.isPaused,
+        )
+        live = current
+        val changed = previous?.paused != current.paused || previous.chapter != current.chapter
+        track(current, force = changed)
+    }
+
+    private fun playingChapter(state: PlayerState) = state.track?.let {
+        findChapter(activeChapters, it.uri, it.name, it.duration)
+    }
+
+    /** Saves progress, but only for the active book and never while starting. */
+    private fun track(current: Live, force: Boolean) {
+        val uri = activeUri ?: return
+        val chapter = current.chapter ?: return
+        if (starting || !store.tracking) return
+        val now = SystemClock.elapsedRealtime()
+        if (!force && now - lastSaved < SAVE_INTERVAL_MS) return
+        lastSaved = now
+        savePosition(uri, Position(chapter.index, chapter.uri, current.positionMs))
+    }
+
+    private fun savePosition(uri: String, position: Position) {
+        store.save(uri, position)
+        activePosition = position
+        if (openBook?.uri == uri) openPosition = position
+    }
+
+    // --- Search and chapters ---
+
+    fun search(query: String) {
+        lastSearch = query.trim()
+        searchOffset = 0
+        results = null
+        loadResults()
+    }
+
+    fun loadMore() = loadResults()
+
+    private fun loadResults() {
+        val query = lastSearch
+        if (query.isEmpty()) return
+        val label = "Search"
+        searchJob?.cancel()
+        searchJob = scope.launch {
+            searching = true
+            attempt(label, R.string.search_failed) {
+                val page = api.search(query, searchOffset)
+                searchOffset += SpotifyApi.SEARCH_LIMIT
+                results = (results.orEmpty() + page.books).distinctBy { it.uri }
+                hasMore = page.hasMore
+                log("$label: ok, ${page.books.size} results")
+            }
+            searching = false
+        }
+    }
+
+    fun open(book: Book) {
+        openBook = book
+        openChapters = null
+        openPosition = store.load(book.uri)
+        openJob?.cancel()
+        openJob = scope.launch {
+            val label = "Chapters"
+            attempt(label, R.string.chapters_failed) {
+                val chapters = api.chapters(book.uri)
+                openChapters = chapters
+                log("$label: ok, ${chapters.size} loaded, ${chapters.count { !it.playable }} locked")
+            }
+        }
+    }
+
+    fun closeBook() {
+        openJob?.cancel()
+        openBook = null
+    }
+
+    /** Title and chapter list are not stored, so they are reloaded after launch. */
+    private fun loadActiveBook() {
+        val uri = activeUri ?: return
+        activeJob?.cancel()
+        activeJob = scope.launch {
+            attempt("Saved book", R.string.saved_book_failed) {
+                activeChapters = api.chapters(uri)
+                activeBook = api.book(uri)
+                log("Saved book: ok")
+            }
+        }
+    }
+
+    // --- Playback ---
+
+    fun play(chapter: Chapter, positionMs: Long) {
+        val book = openBook ?: return
+        if (positionMs >= chapter.durationMs) {
+            message = app.getString(R.string.position_beyond_end, formatTime(chapter.durationMs))
+            return
+        }
+        start(book.uri, Position(chapter.index, chapter.uri, positionMs)) {
+            activeJob?.cancel()
+            activeBook = book
+            activeChapters = openChapters.orEmpty()
+        }
+    }
+
+    fun resumeOpenBook() {
+        val book = openBook ?: return
+        val position = openPosition ?: return
+        val chapters = openChapters ?: return
+        start(book.uri, position) {
+            activeJob?.cancel()
+            activeBook = book
+            activeChapters = chapters
+        }
+    }
+
+    fun resumeActiveBook(): Job? {
+        val uri = activeUri ?: return null
+        val position = activePosition ?: return null
+        if (activeChapters.isEmpty() && activeJob?.isActive != true) loadActiveBook()
+        return start(uri, position) {}
+    }
+
+    private fun start(bookUri: String, target: Position, activate: () -> Unit): Job {
+        // Save the position of the previous book before it is replaced.
+        live?.let { track(it, force = true) }
+        startJob?.cancel()
+        starting = true
+        startTarget = target
+        store.tracking = false
+        store.activeBookUri = bookUri
+        activeUri = bookUri
+        activate()
+        activePosition = store.load(bookUri)
+        // Right away, while the app is still visible: Android forbids the start from the background.
+        startService()
+
+        return scope.launch {
+            message = null
+            val label = "Playback"
+            attempt(label, R.string.playback_failed) {
+                ensureConnected()
+                // After a relaunch the chapter list is needed to recognize the chapter.
+                activeJob?.join()
+                // Otherwise an album jumps to a random track after the chapter.
+                try {
+                    remote.shuffleOff()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    log("Shuffle: ${describe(e)}")
+                }
+                // Only the Web API starts right at the position; App Remote briefly plays the beginning.
+                try {
+                    val device = api.playbackDevice() ?: throw AppException(R.string.error_no_device)
+                    api.play(bookUri, target.chapterUri, target.positionMs, device)
+                } catch (e: LoginRequiredException) {
+                    throw e
+                } catch (e: IOException) {
+                    log("Direct start: ${describe(e)}")
+                    remote.play(bookUri, target.chapterIndex)
+                }
+                awaitTarget(target)
+                savePosition(bookUri, target)
+                store.tracking = true
+                log("$label: ok")
+            }
+            starting = false
+        }.also { startJob = it }
+    }
+
+    /**
+     * Waits until the requested chapter is really playing and only then seeks. Seeking too early
+     * would hit the previous track.
+     */
+    private suspend fun awaitTarget(target: Position) {
+        var sawTarget = false
+        var hits = 0
+        var misses = 0
+        var otherChapter: Chapter? = null
+        repeat(ATTEMPTS) {
+            val state = remote.state()
+            val uri = state.track?.uri
+            val isTarget = uri == target.chapterUri ||
+                playingChapter(state)?.index == target.chapterIndex
+            if (isTarget) {
+                sawTarget = true
+                if (isAtTarget(state.playbackPosition, state.isPaused, target.positionMs)) {
+                    // A stale playing state may match by chance, so check twice.
+                    if (++hits == 2) return
+                } else if (!state.isPaused) {
+                    hits = 0
+                    // Do not seek on every pass, Spotify needs a moment.
+                    if (++misses % 4 == 2) remote.seekTo(target.positionMs)
+                }
+            } else {
+                hits = 0
+                otherChapter = playingChapter(state)
+            }
+            delay(300)
+        }
+        if (sawTarget) {
+            // Do not silently keep playing at the wrong position.
+            remote.pause()
+            throw AppException(R.string.error_wrong_position)
+        }
+        otherChapter?.let {
+            // For locked chapters Spotify plays an unlocked one instead, e.g. the sample.
+            remote.pause()
+            val locked = activeChapters.find { c -> c.index == target.chapterIndex }?.playable == false
+            throw AppException(
+                if (locked) R.string.error_chapter_locked else R.string.error_wrong_chapter,
+                it.index + 1,
+                target.chapterIndex + 1,
+            )
+        }
+        throw AppException(R.string.error_not_playing)
+    }
+
+    fun pause(): Job = scope.launch {
+        attempt("Pause", R.string.pause_failed) {
+            remote.pause()
+            update(remote.state())
+        }
+    }
+
+    // --- Messages ---
+
+    /** [label] goes to the untranslated diagnostics, [failed] is shown to the user. */
+    private suspend fun attempt(label: String, @StringRes failed: Int, block: suspend () -> Unit) = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (e is LoginRequiredException) loggedIn = false
+        val reason = if (e is AppException) app.getString(e.textRes, *e.args) else e.message ?: e.javaClass.simpleName
+        message = app.getString(failed, reason)
+        log("$label: ${describe(e)}")
+    }
+
+    /** Unknown error texts might contain content, so only status, type or our own error name. */
+    private fun describe(e: Exception) = when (e) {
+        is ApiException -> "HTTP ${e.status}"
+        is AppException -> (listOf(app.resources.getResourceEntryName(e.textRes)) + e.args).joinToString(" ")
+        else -> e.javaClass.simpleName
+    }
+
+    private fun log(line: String) {
+        if (diagnostics.firstOrNull() == line) return
+        diagnostics.add(0, line)
+        if (diagnostics.size > 12) diagnostics.removeAt(diagnostics.lastIndex)
+    }
+
+    companion object {
+        private const val SAVE_INTERVAL_MS = 5_000L
+        private const val IDLE_TIMEOUT_MS = 10 * 60_000L
+        private const val ATTEMPTS = 40
+
+        // Holds only the application context, which lives as long as the process.
+        @SuppressLint("StaticFieldLeak")
+        private var instance: AppState? = null
+
+        /** Call from the main thread only. */
+        fun get(context: Context) =
+            instance ?: AppState(context.applicationContext).also { instance = it }
+    }
+}

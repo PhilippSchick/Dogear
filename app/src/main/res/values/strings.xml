@@ -1,0 +1,74 @@
+<resources>
+    <string name="app_name" translatable="false">Dogear</string>
+
+    <!-- Login and connection -->
+    <string name="login">Log in with Spotify</string>
+    <string name="logout">Log out</string>
+    <string name="logged_out">Logged out, saved data deleted.</string>
+    <string name="connect">Connect</string>
+    <string name="spotify_connected">Spotify app: connected</string>
+    <string name="spotify_not_connected">Spotify app: not connected</string>
+    <string name="client_id_missing">Client ID missing: add spotify.clientId to local.properties.</string>
+
+    <!-- Playback. Times are already formatted, e.g. 1:02:03. -->
+    <string name="no_position">No position saved yet</string>
+    <string name="saved_book">Saved book</string>
+    <string name="saved_position">Saved: part %1$d, %2$s</string>
+    <string name="now_starting">Starting …</string>
+    <string name="now_unknown">Now: unknown</string>
+    <string name="now_other">Now: something else, your position stays unchanged</string>
+    <string name="now_playing">Now: part %1$d, %2$s</string>
+    <string name="now_paused">Now: part %1$d, %2$s (paused)</string>
+    <string name="resume">Resume</string>
+    <string name="resume_at">Resume: part %1$d, %2$s</string>
+    <string name="pause">Pause</string>
+    <string name="play">Play</string>
+
+    <!-- Search and chapters -->
+    <string name="search_hint">Title or author</string>
+    <string name="search">Search</string>
+    <string name="no_results">No results</string>
+    <string name="loading">Loading …</string>
+    <string name="load_more">Load more</string>
+    <string name="back_to_search">← Back to search</string>
+    <string name="open_in_spotify">Open in Spotify</string>
+    <string name="start_position">Start position (mm:ss or h:mm:ss)</string>
+    <string name="chapters_unavailable">Chapters are loading or unavailable.</string>
+    <!-- %1$s is the duration of the chapter -->
+    <string name="chapter_locked">%1$s · not playable according to Spotify</string>
+    <!-- %1$s is the author -->
+    <plurals name="author_and_parts">
+        <item quantity="one">%1$s · %2$d part</item>
+        <item quantity="other">%1$s · %2$d parts</item>
+    </plurals>
+
+    <string name="diagnostics">Diagnostics (no Spotify content)</string>
+    <string name="content_by_spotify">Content provided by Spotify</string>
+
+    <!-- What failed. %1$s is one of the reasons below or a technical text. -->
+    <string name="login_failed">Login failed: %1$s</string>
+    <string name="search_failed">Search failed: %1$s</string>
+    <string name="chapters_failed">Could not load the chapters: %1$s</string>
+    <string name="saved_book_failed">Could not load the saved book: %1$s</string>
+    <string name="playback_failed">Playback failed: %1$s\nYour saved position is unchanged.</string>
+    <string name="pause_failed">Could not pause: %1$s</string>
+    <!-- %1$s is a technical error name -->
+    <string name="connection_failed">Could not connect to the Spotify app (%1$s). Make sure it is installed and logged in, then tap “Connect”.</string>
+    <string name="position_beyond_end">The start position is beyond the end of the chapter (%1$s).</string>
+    <string name="no_app_found">No suitable app found</string>
+
+    <!-- Reasons -->
+    <string name="error_no_pending_login">The response does not belong to a login in progress.</string>
+    <string name="error_reported">Spotify reports “%1$s”.</string>
+    <string name="error_no_code">Spotify sent no login code.</string>
+    <string name="error_not_logged_in">You are not logged in.</string>
+    <string name="error_login_expired">Your login has expired, please log in again.</string>
+    <string name="error_login_server">The login server answered with HTTP %1$d %2$s.</string>
+    <string name="error_not_connected">Dogear is not connected to Spotify.</string>
+    <string name="error_no_answer">The Spotify app does not respond.</string>
+    <string name="error_no_device">Spotify reports no playback device.</string>
+    <string name="error_wrong_position">The chapter is playing, but not at the requested position.</string>
+    <string name="error_wrong_chapter">Spotify is playing part %1$d instead of part %2$d.</string>
+    <string name="error_chapter_locked">Spotify has locked part %2$d and is playing part %1$d instead.</string>
+    <string name="error_not_playing">Spotify is not playing the requested chapter.</string>
+</resources>
