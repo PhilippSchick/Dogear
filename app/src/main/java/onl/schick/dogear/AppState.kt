@@ -421,12 +421,10 @@ class AppState private constructor(private val app: Context) {
 
     // --- Playback ---
 
-    fun play(chapter: Chapter, positionMs: Long) {
+    /** Continues a started chapter; new and finished ones play from the beginning. */
+    fun play(chapter: Chapter) {
         val book = openBook ?: return
-        if (positionMs >= chapter.durationMs) {
-            message = app.getString(R.string.position_beyond_end, formatTime(chapter.durationMs))
-            return
-        }
+        val positionMs = openProgress[chapter.index]?.takeIf { it != FINISHED } ?: 0
         start(book.uri, Position(chapter.index, chapter.uri, positionMs)) {
             activeJob?.cancel()
             activeBook = book

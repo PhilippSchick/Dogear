@@ -70,13 +70,6 @@ class PositionsTest {
     }
 
     @Test
-    fun `Zeit lesen`() {
-        assertEquals(750_000L, parseTime("12:30"))
-        assertEquals(3_723_000L, parseTime(" 1:02:03 "))
-        listOf("", "12", "1:60", "1:2:3:4", "-1:00", "a:10", "1:").forEach { assertNull(it, parseTime(it)) }
-    }
-
-    @Test
     fun `Zeit schreiben`() {
         assertEquals("0:00", formatTime(0))
         assertEquals("12:30", formatTime(750_999))

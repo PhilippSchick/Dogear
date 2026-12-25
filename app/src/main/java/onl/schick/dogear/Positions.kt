@@ -93,13 +93,6 @@ fun findChapter(chapters: List<Chapter>, uri: String?, title: String?, durationM
 fun isAtTarget(positionMs: Long, paused: Boolean, targetMs: Long) =
     !paused && positionMs - targetMs in -2_000..15_000
 
-/** Parses "mm:ss" or "h:mm:ss"; null if the input is invalid. */
-fun parseTime(text: String): Long? {
-    val parts = text.trim().split(':').map { it.toLongOrNull() ?: return null }
-    if (parts.size !in 2..3 || parts.any { it < 0 || it > 9999 } || parts.drop(1).any { it > 59 }) return null
-    return parts.fold(0L) { total, part -> total * 60 + part } * 1000
-}
-
 fun formatTime(ms: Long): String {
     val seconds = ms / 1000
     return if (seconds >= 3600) {

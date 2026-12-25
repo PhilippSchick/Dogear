@@ -102,7 +102,6 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MainScreen(appState: AppState, openLink: (Uri) -> Unit, modifier: Modifier = Modifier) {
     var query by rememberSaveable { mutableStateOf("") }
-    var startText by rememberSaveable { mutableStateOf("0:00") }
     val book = appState.openBook
 
     val searchOpen = appState.searching || appState.results != null
@@ -137,7 +136,7 @@ private fun MainScreen(appState: AppState, openLink: (Uri) -> Unit, modifier: Mo
                 )
                 if (!searchOpen) libraryItems(appState)
             } else {
-                bookItems(appState, book, startText, { startText = it }, openLink)
+                bookItems(appState, book, openLink)
             }
         }
 
@@ -276,11 +275,8 @@ private fun LazyListScope.libraryItems(appState: AppState) {
 private fun LazyListScope.bookItems(
     appState: AppState,
     book: Book,
-    startText: String,
-    onStartTextChange: (String) -> Unit,
     openLink: (Uri) -> Unit,
 ) {
-    val startMs = parseTime(startText)
     val chapters = appState.openChapters
     item {
         TextButton(onClick = appState::closeBook) { Text(stringResource(R.string.back)) }
@@ -301,18 +297,9 @@ private fun LazyListScope.bookItems(
                 Text(stringResource(R.string.resume_at, position.chapterIndex + 1, formatTime(position.positionMs)))
             }
         }
-        OutlinedTextField(
-            value = startText,
-            onValueChange = onStartTextChange,
-            label = { Text(stringResource(R.string.start_position)) },
-            isError = startMs == null,
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
     if (chapters == null) item { Text(stringResource(R.string.chapters_unavailable)) }
     items(chapters.orEmpty(), key = { it.index }) { chapter ->
-        val enabled = startMs != null && appState.connected && !appState.starting
         val progress = appState.openProgress[chapter.index]
         val duration = formatTime(chapter.durationMs)
         Column(Modifier.fillMaxWidth()) {
@@ -334,9 +321,12 @@ private fun LazyListScope.bookItems(
                 )
             }
             OutlinedButton(
-                onClick = { startMs?.let { appState.play(chapter, it) } },
-                enabled = enabled,
-            ) { Text(stringResource(R.string.play)) }
+                onClick = { appState.play(chapter) },
+                enabled = appState.connected && !appState.starting,
+            ) {
+                val started = progress != null && progress != FINISHED
+                Text(stringResource(if (started) R.string.resume else R.string.play))
+            }
         }
     }
 }
