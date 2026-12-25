@@ -13,9 +13,18 @@ Dogear is an independent project and is not affiliated with or endorsed by Spoti
 
 ## Building
 
-1. Download `spotify-app-remote-release-0.8.0.aar` from the
-   [Spotify Android SDK releases](https://github.com/spotify/android-sdk/releases) and put it in
-   `app/libs/`, unless it is already there.
+1. Download the Spotify App Remote SDK. It is not included in this repository because Spotify only
+   allows distributing it as part of an app:
+
+   ```shell
+   curl -L --fail --create-dirs \
+     -o app/libs/spotify-app-remote-release-0.8.0.aar \
+     https://github.com/spotify/android-sdk/releases/download/v0.8.0-appremote_v2.1.0-auth/spotify-app-remote-release-0.8.0.aar
+   ```
+
+   Or download the file by hand from the
+   [release page](https://github.com/spotify/android-sdk/releases/tag/v0.8.0-appremote_v2.1.0-auth)
+   and put it in `app/libs/`.
 2. Create an app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) with
    the redirect URI `onl.schick.dogear://callback`, the package name `onl.schick.dogear` and the
    SHA-1 fingerprint of your signing key.
@@ -25,7 +34,7 @@ Dogear is an independent project and is not affiliated with or endorsed by Spoti
    spotify.clientId=your-client-id
    ```
 
-4. Run `./gradlew assembleDebug`.
+4. Run `./gradlew assembleDebug`. The APK ends up in `app/build/outputs/apk/debug/`.
 
 ## License
 
