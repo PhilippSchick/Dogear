@@ -46,13 +46,18 @@ fun Cover(url: String?, size: Dp, modifier: Modifier = Modifier) {
 /** Null without a connection; the placeholder stays. */
 private suspend fun loadCover(url: String): ImageBitmap? = withContext(Dispatchers.IO) {
     try {
-        val connection = URL(url).openConnection().apply {
-            connectTimeout = 15_000
-            readTimeout = 15_000
-        }
-        connection.getInputStream().use(BitmapFactory::decodeStream)?.asImageBitmap()
-            ?.also { covers.put(url, it) }
+        val bytes = downloadCover(url)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()?.also { covers.put(url, it) }
     } catch (_: IOException) {
         null
     }
+}
+
+/** Blocks, so not on the main thread. */
+fun downloadCover(url: String): ByteArray {
+    val connection = URL(url).openConnection().apply {
+        connectTimeout = 15_000
+        readTimeout = 15_000
+    }
+    return connection.getInputStream().use { it.readBytes() }
 }

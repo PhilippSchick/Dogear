@@ -2,6 +2,7 @@ package onl.schick.dogear
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.net.Uri
 import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
@@ -142,7 +143,7 @@ class PlaybackService : MediaLibraryService() {
                 appState.loadForCar()
                 player.refresh()
                 val books = if (parentId == ROOT_ID && page == 0) appState.booksForCar() else emptyList()
-                result.set(LibraryResult.ofItemList(books.map(::bookItem), params))
+                result.set(LibraryResult.ofItemList(books.map { bookItem(it, browser.packageName) }, params))
             }
             return result
         }
@@ -159,17 +160,24 @@ class PlaybackService : MediaLibraryService() {
                 Futures.immediateFailedFuture(UnsupportedOperationException())
             }
 
-        private fun bookItem(book: Book) = MediaItem.Builder()
+        private fun bookItem(book: Book, browserPackage: String) = MediaItem.Builder()
             .setMediaId(book.uri)
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(book.title)
                     .setArtist(book.people)
+                    .setArtworkUri(book.coverUrl?.let { grantCover(it, browserPackage) })
                     .setIsBrowsable(false)
                     .setIsPlayable(true)
                     .build()
             )
             .build()
+    }
+
+    private fun grantCover(coverUrl: String, browserPackage: String): Uri {
+        val uri = CoverProvider.uriFor(this, coverUrl)
+        grantUriPermission(browserPackage, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return uri
     }
 
     private companion object {
