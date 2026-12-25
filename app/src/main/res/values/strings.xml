@@ -16,6 +16,8 @@
     <string name="saved_position">Part %1$d, %2$s</string>
     <!-- %2$s is the position in the part, %3$s its duration -->
     <string name="player_position">Part %1$d · %2$s of %3$s</string>
+    <!-- Description of the player's slider for screen readers -->
+    <string name="position_in_chapter">Position in the chapter</string>
     <string name="resume">Resume</string>
     <string name="resume_at">Resume: part %1$d, %2$s</string>
     <string name="pause">Pause</string>

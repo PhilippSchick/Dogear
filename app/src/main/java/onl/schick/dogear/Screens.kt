@@ -30,6 +30,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,6 +53,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -369,7 +372,6 @@ private fun ChapterRow(chapter: Chapter, progress: Long?, current: Boolean, enab
     }
 }
 
-/** For information only; Spotify's design rules forbid making it look like a seek bar. */
 @Composable
 private fun ChapterProgress(positionMs: Long, chapter: Chapter, modifier: Modifier) = LinearProgressIndicator(
     progress = { (positionMs.toFloat() / chapter.durationMs.coerceAtLeast(1)).coerceAtMost(1f) },
@@ -394,6 +396,7 @@ fun BottomBar(appState: AppState, openLink: (Uri) -> Unit) {
                     onOpen = { appState.activeBook?.let(appState::open) },
                     onPlay = { appState.resumeActiveBook() },
                     onPause = { appState.pause() },
+                    onSeek = if (appState.canSeek) { ms -> appState.seekTo(ms) } else null,
                 )
             }
             Attribution(onOpen = { openLink((book?.uri ?: "https://open.spotify.com").toUri()) })
@@ -411,11 +414,16 @@ private fun PlayerRow(
     onOpen: () -> Unit,
     onPlay: () -> Unit,
     onPause: () -> Unit,
+    onSeek: ((Long) -> Unit)?,
 ) {
-    Column(Modifier.clickable(enabled = book != null, onClick = onOpen)) {
-        if (chapter != null) ChapterProgress(position.positionMs, chapter, Modifier.fillMaxWidth())
+    // Set only while the finger is on the slider.
+    var draggedMs by remember(chapter) { mutableStateOf<Long?>(null) }
+    val positionMs = draggedMs ?: position.positionMs
+    Column {
         Row(
-            Modifier.padding(start = 16.dp, top = 8.dp, end = 8.dp),
+            Modifier
+                .clickable(enabled = book != null, onClick = onOpen)
+                .padding(start = 16.dp, top = 8.dp, end = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -436,7 +444,7 @@ private fun PlayerRow(
                         stringResource(
                             R.string.player_position,
                             position.chapterIndex + 1,
-                            formatTime(position.positionMs),
+                            formatTime(positionMs),
                             formatTime(chapter.durationMs),
                         )
                     },
@@ -456,6 +464,22 @@ private fun PlayerRow(
                     }
                 }
             }
+        }
+        if (chapter != null) {
+            val description = stringResource(R.string.position_in_chapter)
+            Slider(
+                value = positionMs.toFloat(),
+                onValueChange = { draggedMs = it.toLong() },
+                onValueChangeFinished = {
+                    draggedMs?.let { onSeek?.invoke(it) }
+                    draggedMs = null
+                },
+                valueRange = 0f..chapter.durationMs.coerceAtLeast(1).toFloat(),
+                enabled = onSeek != null,
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .semantics { contentDescription = description },
+            )
         }
     }
 }
@@ -495,7 +519,7 @@ private fun RowsPreview() {
                 ChapterRow(chapter.copy(index = 103), null, current = false, enabled = true) {}
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                     Column {
-                        PlayerRow(book, chapter, Position(2, "c", 300_000), playing = true, starting = false, {}, {}, {})
+                        PlayerRow(book, chapter, Position(2, "c", 300_000), playing = true, starting = false, {}, {}, {}, {})
                         Attribution {}
                     }
                 }

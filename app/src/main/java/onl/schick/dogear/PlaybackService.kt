@@ -202,6 +202,7 @@ private class SpotifyPlayer(
                     if (appState.canSkip) addAll(
                         COMMAND_SEEK_BACK,
                         COMMAND_SEEK_FORWARD,
+                        COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
                         COMMAND_SEEK_TO_PREVIOUS,
                         COMMAND_SEEK_TO_NEXT,
                     )

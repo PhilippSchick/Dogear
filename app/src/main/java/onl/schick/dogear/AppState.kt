@@ -601,7 +601,7 @@ class AppState private constructor(private val app: Context) {
     }
 
     /** Only within the active book, so music is never skipped. */
-    private val canSeek get() = live?.chapter != null && store.tracking && !starting
+    val canSeek get() = live?.chapter != null && store.tracking && !starting
 
     /** Also while a chapter is starting, so several can be skipped in a row. */
     val canSkip get() = starting || canSeek
@@ -613,10 +613,10 @@ class AppState private constructor(private val app: Context) {
             if (chapter == null || !canSeek) return@attempt
             // Just before the end, so Spotify itself moves on to the next chapter.
             val target = positionMs.coerceAtMost(chapter.durationMs - 1_000).coerceAtLeast(0)
-            remote.seekTo(target)
-            // Shown at once instead of with the next poll.
+            // Shown at once; if the seek fails, the next poll corrects it.
             val moved = now.copy(positionMs = target)
             live = moved
+            remote.seekTo(target)
             track(moved, force = true)
         }
     }
