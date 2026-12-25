@@ -74,6 +74,17 @@ class PositionsTest {
     }
 
     @Test
+    fun `Book progress adds up all chapters`() {
+        val more = chapters + Chapter(2, "spotify:track:ccc", "Teil 3", 120_000, true)
+        assertEquals(BookProgress(0, 240_000), bookProgress(more, emptyMap()))
+        val heard = bookProgress(more, mapOf(0 to FINISHED, 1 to 30_000L))
+        assertEquals(BookProgress(90_000, 240_000), heard)
+        assertEquals(37, heard.percent)
+        assertEquals(100, bookProgress(more, mapOf(0 to FINISHED, 1 to FINISHED, 2 to FINISHED)).percent)
+        assertEquals(0, bookProgress(emptyList(), emptyMap()).percent)
+    }
+
+    @Test
     fun `Progress is derived from the old position only until it is saved`() {
         val position = Position(2, "spotify:track:ccc", 5_000)
         assertEquals(mapOf(0 to FINISHED, 1 to FINISHED, 2 to 5_000L), progressFrom(null, position))

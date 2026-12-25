@@ -131,10 +131,23 @@ fun LibraryScreen(appState: AppState, listState: LazyListState, onSearch: () -> 
         items(appState.library) { uri ->
             val book = appState.libraryBooks[uri]
             val position = appState.savedPosition(uri)
+            val progress = appState.libraryProgress(uri)
             BookRow(
                 book = book,
-                position = if (position == null) stringResource(R.string.not_started)
-                else stringResource(R.string.saved_position, position.chapterIndex + 1, formatTime(position.positionMs)),
+                position = when {
+                    position == null -> stringResource(R.string.not_started)
+                    progress == null -> stringResource(
+                        R.string.saved_position, position.chapterIndex + 1, formatTime(position.positionMs)
+                    )
+                    else -> stringResource(
+                        R.string.library_position,
+                        position.chapterIndex + 1,
+                        formatTime(position.positionMs),
+                        progress.percent,
+                        progress.heardMs / 60_000,
+                        progress.totalMs / 60_000,
+                    )
+                },
                 onClick = { appState.openFromLibrary(uri) },
             )
         }
@@ -560,7 +573,7 @@ private fun RowsPreview() {
     DogearTheme(dynamicColor = false) {
         Surface {
             Column {
-                BookRow(book, "Part 3, 5:00") {}
+                BookRow(book, "Part 3, 5:00 · 42% · 125/298 min") {}
                 BookRow(null, "Not started") {}
                 ChapterRow(chapter.copy(index = 1, title = "Chapter Two"), FINISHED, current = false, enabled = true) {}
                 ChapterRow(chapter, 300_000, current = true, enabled = true) {}

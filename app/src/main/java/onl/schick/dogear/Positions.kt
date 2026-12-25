@@ -80,6 +80,17 @@ fun advance(progress: Map<Int, Long>, chapter: Chapter, positionMs: Long): Map<I
     else -> progress + (chapter.index to positionMs)
 }
 
+/** Heard and total time of all chapters together. */
+data class BookProgress(val heardMs: Long, val totalMs: Long) {
+    val percent get() = if (totalMs > 0) (heardMs * 100 / totalMs).toInt() else 0
+}
+
+fun bookProgress(chapters: List<Chapter>, progress: Map<Int, Long>) = BookProgress(
+    // FINISHED is larger than any duration and therefore counts as the whole chapter.
+    heardMs = chapters.sumOf { minOf(progress[it.index] ?: 0, it.durationMs) },
+    totalMs = chapters.sumOf { it.durationMs },
+)
+
 /** Like the previous button of any player: first back to the start of the chapter, then to the one before. */
 fun previousChapter(chapters: List<Chapter>, position: Position): Chapter? =
     if (position.positionMs > 3_000) chapters.find { it.index == position.chapterIndex }

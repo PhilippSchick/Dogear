@@ -15,7 +15,7 @@
     <string name="saved_book">Saved book</string>
     <string name="saved_position">Part %1$d, %2$s</string>
     <!-- %2$s is the position in the part, %3$s its duration -->
-    <string name="player_position">Part %1$d · %2$s of %3$s</string>
+    <string name="player_position">Part %1$d · %2$s / %3$s</string>
     <!-- Description of the player's slider for screen readers -->
     <string name="position_in_chapter">Position in the chapter</string>
     <string name="resume">Resume</string>
@@ -39,7 +39,7 @@
     <!-- %1$s is the duration of the chapter -->
     <string name="chapter_finished">%1$s · finished</string>
     <!-- %1$s is the position in the chapter, %2$s its duration -->
-    <string name="chapter_started">%1$s of %2$s</string>
+    <string name="chapter_started">%1$s / %2$s</string>
     <!-- %1$s is the author -->
     <plurals name="author_and_parts">
         <item quantity="one">%1$s · %2$d part</item>
@@ -50,6 +50,8 @@
     <string name="library_empty">Your library is empty. Search for a book and add it, or just start playing it.</string>
     <string name="library_add">Add to library</string>
     <string name="library_remove">Remove from library</string>
+    <!-- Current part and position, then heard and total minutes of the whole book. %% is a percent sign. -->
+    <string name="library_position">Part %1$d, %2$s · %3$d%% · %4$d/%5$d min</string>
     <string name="not_started">Not started</string>
 
     <!-- Menus and dialogs -->

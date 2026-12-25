@@ -56,6 +56,7 @@ class AppState private constructor(private val app: Context) {
     var library by mutableStateOf(store.library)
         private set
     val libraryBooks = mutableStateMapOf<String, Book>()
+    private val libraryChapters = mutableStateMapOf<String, List<Chapter>>()
     private var libraryJob: Job? = null
 
     /** Book open in the UI, not necessarily the one playing. */
@@ -140,6 +141,7 @@ class AppState private constructor(private val app: Context) {
         hasMore = false
         library = emptyList()
         libraryBooks.clear()
+        libraryChapters.clear()
         openBook = null
         openChapters = null
         openPosition = null
@@ -374,7 +376,14 @@ class AppState private constructor(private val app: Context) {
         return if (uri == activeUri) active else store.load(uri)
     }
 
-    /** Loads the missing titles. */
+    /** Null until the chapter lengths are loaded. */
+    fun libraryProgress(uri: String): BookProgress? {
+        // Read first for the same reason as in savedPosition().
+        activePosition
+        return libraryChapters[uri]?.let { bookProgress(it, store.loadProgress(uri)) }
+    }
+
+    /** Loads the missing titles and chapter lengths. */
     // shortcut: one request per book and app start, load only visible rows once libraries get large
     private fun loadLibrary() {
         libraryJob?.cancel()
@@ -382,7 +391,9 @@ class AppState private constructor(private val app: Context) {
             attempt("Library", R.string.library_failed) {
                 (library - libraryBooks.keys).forEach { uri ->
                     try {
-                        libraryBooks[uri] = api.book(uri)
+                        val (book, chapters) = api.bookWithChapters(uri)
+                        libraryBooks[uri] = book
+                        libraryChapters[uri] = chapters
                     } catch (e: ApiException) {
                         // One withdrawn album must not hide the others.
                         if (e.status != 404) throw e

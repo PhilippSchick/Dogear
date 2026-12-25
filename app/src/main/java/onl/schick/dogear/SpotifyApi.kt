@@ -43,12 +43,19 @@ class SpotifyApi(private val auth: SpotifyAuth) {
 
     suspend fun book(uri: String): Book = parseBook(get("/albums/${spotifyId(uri)}"))
 
+    /** The album already contains its first 50 tracks, so most books need only one request. */
+    suspend fun bookWithChapters(uri: String): Pair<Book, List<Chapter>> {
+        val album = get("/albums/${spotifyId(uri)}")
+        return parseBook(album) to chapters(uri, album.optJSONObject("tracks"))
+    }
+
     /** Loads all tracks, even if there are more than 50. */
-    suspend fun chapters(bookUri: String): List<Chapter> {
+    suspend fun chapters(bookUri: String, firstPage: JSONObject? = null): List<Chapter> {
         val result = mutableListOf<Chapter>()
         var offset = 0
         do {
-            val page = get("/albums/${spotifyId(bookUri)}/tracks?limit=50&offset=$offset")
+            val page = firstPage?.takeIf { offset == 0 }
+                ?: get("/albums/${spotifyId(bookUri)}/tracks?limit=50&offset=$offset")
             val items = page.getJSONArray("items").objects()
             items.forEachIndexed { i, item ->
                 if (item != null) result += Chapter(
