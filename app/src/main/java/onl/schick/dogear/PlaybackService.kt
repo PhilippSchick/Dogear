@@ -16,6 +16,7 @@ import androidx.media3.session.CommandButton
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -106,7 +107,15 @@ class PlaybackService : MediaLibraryService() {
         ): MediaSession.ConnectionResult {
             val known = controller.packageName == packageName || controller.isTrusted ||
                 session.isAutoCompanionController(controller)
-            return if (known) super.onConnect(session, controller) else MediaSession.ConnectionResult.reject()
+            if (!known) return MediaSession.ConnectionResult.reject()
+            // Media3 offers a search by default. Dogear has none in the car: it would also take voice input,
+            // and Spotify's policy forbids voice control.
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                .remove(SessionCommand.COMMAND_CODE_LIBRARY_SEARCH)
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                .setAvailableSessionCommands(commands)
+                .build()
         }
 
         override fun onGetLibraryRoot(
