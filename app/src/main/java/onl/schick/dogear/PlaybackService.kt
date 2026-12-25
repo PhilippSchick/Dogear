@@ -4,12 +4,14 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.os.Looper
 import androidx.annotation.OptIn
+import androidx.annotation.StringRes
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.CommandButton
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
@@ -40,10 +42,37 @@ class PlaybackService : MediaLibraryService() {
                     this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
                 )
             )
+            .setMediaButtonPreferences(
+                listOf(
+                    skipButton(
+                        CommandButton.ICON_SKIP_BACK_15, R.string.skip_back,
+                        Player.COMMAND_SEEK_BACK, CommandButton.SLOT_BACK,
+                    ),
+                    skipButton(
+                        CommandButton.ICON_SKIP_FORWARD_15, R.string.skip_forward,
+                        Player.COMMAND_SEEK_FORWARD, CommandButton.SLOT_FORWARD,
+                    ),
+                    skipButton(
+                        CommandButton.ICON_PREVIOUS, R.string.previous_chapter,
+                        Player.COMMAND_SEEK_TO_PREVIOUS, CommandButton.SLOT_OVERFLOW,
+                    ),
+                    skipButton(
+                        CommandButton.ICON_NEXT, R.string.next_chapter,
+                        Player.COMMAND_SEEK_TO_NEXT, CommandButton.SLOT_OVERFLOW,
+                    ),
+                )
+            )
             .build()
         // Without this, Media3 shows no notification until a controller connects.
         addSession(session)
     }
+
+    private fun skipButton(icon: Int, @StringRes name: Int, command: Int, slot: Int) =
+        CommandButton.Builder(icon)
+            .setDisplayName(getString(name))
+            .setPlayerCommand(command)
+            .setSlots(slot)
+            .build()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         appState.onServiceStarted(::refresh)
@@ -168,8 +197,19 @@ private class SpotifyPlayer(
                 COMMAND_GET_METADATA,
                 COMMAND_SET_MEDIA_ITEM,
                 COMMAND_PREPARE,
-            ).build()
+            )
+                .apply {
+                    if (appState.canSkip) addAll(
+                        COMMAND_SEEK_BACK,
+                        COMMAND_SEEK_FORWARD,
+                        COMMAND_SEEK_TO_PREVIOUS,
+                        COMMAND_SEEK_TO_NEXT,
+                    )
+                }
+                .build()
         )
+            .setSeekBackIncrementMs(SKIP_MS)
+            .setSeekForwardIncrementMs(SKIP_MS)
         val chapter = appState.currentChapter ?: return builder.build()
         val positionMs = appState.currentPosition?.positionMs ?: 0
         val metadata = MediaMetadata.Builder()
@@ -207,6 +247,17 @@ private class SpotifyPlayer(
         return Futures.immediateVoidFuture()
     }
 
+    override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
+        // The player knows only the current chapter, so its suggested target is useless for other chapters.
+        when (seekCommand) {
+            COMMAND_SEEK_TO_PREVIOUS -> appState.skipToPreviousChapter()
+            COMMAND_SEEK_TO_NEXT -> appState.skipToNextChapter()
+            else -> return appState.seekTo(positionMs).asFuture()
+        }
+        // Not waiting for the start shows the new chapter at once and allows further skips.
+        return Futures.immediateVoidFuture()
+    }
+
     // Spotify needs no preparation.
     override fun handlePrepare(): ListenableFuture<*> = Futures.immediateVoidFuture()
 
@@ -223,8 +274,17 @@ private class SpotifyPlayer(
             appState.starting || appState.isPlaying -> null
             else -> appState.resumeActiveBook()
         }
+        return job?.asFuture() ?: Futures.immediateVoidFuture()
+    }
+
+    private fun Job.asFuture(): ListenableFuture<*> {
         val done = SettableFuture.create<Unit>()
-        if (job == null) done.set(Unit) else job.invokeOnCompletion { done.set(Unit) }
+        invokeOnCompletion { done.set(Unit) }
         return done
+    }
+
+    private companion object {
+        // Must match the "15" in the button icons and texts.
+        const val SKIP_MS = 15_000L
     }
 }

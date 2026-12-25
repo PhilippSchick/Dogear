@@ -60,6 +60,20 @@ class PositionsTest {
     }
 
     @Test
+    fun `Skipping chapters leaves out locked ones and stops at the ends`() {
+        val locked = Chapter(2, "spotify:track:ccc", "Locked", 60_000, false)
+        val last = Chapter(3, "spotify:track:ddd", "Last", 60_000, true)
+        val all = chapters + locked + last
+        fun at(index: Int, ms: Long) = Position(index, "", ms)
+        assertEquals(1, nextChapter(all, at(0, 10_000))?.index)
+        assertEquals(3, nextChapter(all, at(1, 10_000))?.index)
+        assertNull(nextChapter(all, at(3, 10_000)))
+        assertEquals(3, previousChapter(all, at(3, 10_000))?.index)
+        assertEquals(1, previousChapter(all, at(3, 1_000))?.index)
+        assertNull(previousChapter(all, at(0, 1_000)))
+    }
+
+    @Test
     fun `Progress is derived from the old position only until it is saved`() {
         val position = Position(2, "spotify:track:ccc", 5_000)
         assertEquals(mapOf(0 to FINISHED, 1 to FINISHED, 2 to 5_000L), progressFrom(null, position))

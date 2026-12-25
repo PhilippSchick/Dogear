@@ -80,6 +80,14 @@ fun advance(progress: Map<Int, Long>, chapter: Chapter, positionMs: Long): Map<I
     else -> progress + (chapter.index to positionMs)
 }
 
+/** Like the previous button of any player: first back to the start of the chapter, then to the one before. */
+fun previousChapter(chapters: List<Chapter>, position: Position): Chapter? =
+    if (position.positionMs > 3_000) chapters.find { it.index == position.chapterIndex }
+    else chapters.lastOrNull { it.index < position.chapterIndex && it.playable }
+
+fun nextChapter(chapters: List<Chapter>, position: Position): Chapter? =
+    chapters.firstOrNull { it.index > position.chapterIndex && it.playable }
+
 /** Chapter for the playing URI, or null if something else such as music is playing. */
 fun findChapter(chapters: List<Chapter>, uri: String?, title: String?, durationMs: Long): Chapter? {
     if (uri == null) return null

@@ -19,6 +19,11 @@
     <string name="resume">Resume</string>
     <string name="resume_at">Resume: part %1$d, %2$s</string>
     <string name="pause">Pause</string>
+    <!-- Buttons in the notification and in Android Auto -->
+    <string name="skip_back">Back 15 seconds</string>
+    <string name="skip_forward">Forward 15 seconds</string>
+    <string name="previous_chapter">Previous chapter</string>
+    <string name="next_chapter">Next chapter</string>
     <string name="play">Play</string>
 
     <!-- Search and chapters -->
@@ -65,6 +70,7 @@
     <string name="library_failed">Could not load the library: %1$s</string>
     <string name="playback_failed">Playback failed: %1$s\nYour saved position is unchanged.</string>
     <string name="pause_failed">Could not pause: %1$s</string>
+    <string name="seek_failed">Could not skip: %1$s</string>
     <!-- %1$s is a technical error name -->
     <string name="connection_failed">Could not connect to the Spotify app (%1$s). Make sure it is installed and logged in, then tap “Connect”.</string>
     <string name="no_app_found">No suitable app found</string>

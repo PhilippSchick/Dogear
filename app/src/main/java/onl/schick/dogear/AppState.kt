@@ -600,6 +600,40 @@ class AppState private constructor(private val app: Context) {
         }
     }
 
+    /** Only within the active book, so music is never skipped. */
+    private val canSeek get() = live?.chapter != null && store.tracking && !starting
+
+    /** Also while a chapter is starting, so several can be skipped in a row. */
+    val canSkip get() = starting || canSeek
+
+    fun seekTo(positionMs: Long): Job = scope.launch {
+        attempt("Seek", R.string.seek_failed) {
+            val now = live
+            val chapter = now?.chapter
+            if (chapter == null || !canSeek) return@attempt
+            // Just before the end, so Spotify itself moves on to the next chapter.
+            val target = positionMs.coerceAtMost(chapter.durationMs - 1_000).coerceAtLeast(0)
+            remote.seekTo(target)
+            // Shown at once instead of with the next poll.
+            val moved = now.copy(positionMs = target)
+            live = moved
+            track(moved, force = true)
+        }
+    }
+
+    fun skipToNextChapter() = skipTo(::nextChapter)
+
+    fun skipToPreviousChapter() = skipTo(::previousChapter)
+
+    private fun skipTo(choose: (List<Chapter>, Position) -> Chapter?) {
+        val uri = activeUri ?: return
+        val position = currentPosition ?: return
+        if (!canSkip) return
+        val chapter = choose(activeChapters, position) ?: return
+        if (chapter.index == position.chapterIndex && canSeek) seekTo(0)
+        else start(uri, Position(chapter.index, chapter.uri, 0)) {}
+    }
+
     // --- Messages ---
 
     fun dismissMessage() {
