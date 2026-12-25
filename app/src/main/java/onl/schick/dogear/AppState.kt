@@ -5,9 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Log
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -41,9 +41,6 @@ class AppState private constructor(private val app: Context) {
         private set
     var live by mutableStateOf<Live?>(null)
         private set
-
-    /** Technical messages without titles, names or other Spotify content. */
-    val diagnostics = mutableStateListOf<String>()
 
     var searching by mutableStateOf(false)
         private set
@@ -640,7 +637,7 @@ class AppState private constructor(private val app: Context) {
         message = null
     }
 
-    /** [label] goes to the untranslated diagnostics, [failed] is shown to the user. */
+    /** [label] goes to the untranslated log, [failed] is shown to the user. */
     private suspend fun attempt(label: String, @StringRes failed: Int, block: suspend () -> Unit) = try {
         block()
     } catch (e: CancellationException) {
@@ -659,10 +656,14 @@ class AppState private constructor(private val app: Context) {
         else -> e.javaClass.simpleName
     }
 
+    private var lastLogged = ""
+
+    /** Visible in Logcat; never log titles, names or other Spotify content. */
     private fun log(line: String) {
-        if (diagnostics.firstOrNull() == line) return
-        diagnostics.add(0, line)
-        if (diagnostics.size > 12) diagnostics.removeAt(diagnostics.lastIndex)
+        // The poll would otherwise repeat the same error every second.
+        if (line == lastLogged) return
+        lastLogged = line
+        Log.i("Dogear", line)
     }
 
     companion object {

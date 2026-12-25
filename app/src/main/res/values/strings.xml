@@ -58,11 +58,23 @@
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
     <string name="retry">Try again</string>
-    <string name="diagnostics">Diagnostics</string>
     <!-- Description of the Spotify logo for screen readers -->
     <string name="content_by_spotify">Content provided by Spotify</string>
     <!-- Wording prescribed by Spotify's design guidelines -->
     <string name="open_spotify">OPEN SPOTIFY</string>
+
+    <!-- About page. %1$s is the version name, %2$d the internal version number -->
+    <string name="about">About</string>
+    <string name="version">Version %1$s (%2$d)</string>
+    <string name="about_spotify_title">Spotify</string>
+    <string name="about_spotify">Titles, covers and playback are provided by Spotify. Dogear is an independent project and is not affiliated with or endorsed by Spotify. Spotify is a trademark of Spotify AB.</string>
+    <string name="about_privacy_title">Privacy</string>
+    <string name="about_privacy">Your library, your positions and your Spotify login are stored on this phone. If Android backup is turned on, it may include the library and positions, but never the login. Dogear itself talks only to Spotify and has no ads or tracking. Logging out deletes the data from the phone.</string>
+    <string name="about_license_title">License</string>
+    <string name="about_license">© 2026 Philipp Schick. Dogear is free software under the GNU General Public License, version 3, with an exception for the Spotify SDK. It comes without any warranty.</string>
+    <string name="about_show_license">Show the license</string>
+    <string name="about_libraries_title">Libraries used</string>
+    <string name="about_libraries">AndroidX, Jetpack Compose, Media3, Kotlin, Guava and Gson (Apache License 2.0)\nSpotify App Remote SDK (Spotify Developer Terms)</string>
 
     <!-- What failed. %1$s is one of the reasons below or a technical text. -->
     <string name="login_failed">Login failed: %1$s</string>

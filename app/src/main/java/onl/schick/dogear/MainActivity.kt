@@ -80,27 +80,31 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Library, search and book page between the title bar and the player. */
+/** Library, search, book and about page between the title bar and the player. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainScreen(appState: AppState, openLink: (Uri) -> Unit) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var aboutOpen by rememberSaveable { mutableStateOf(false) }
     // Kept here so both lists stay where they were while a book is open.
     val libraryList = rememberLazyListState()
     val searchList = rememberLazyListState()
     val book = appState.openBook
 
     val goBack = {
-        if (book != null) {
-            appState.closeBook()
-        } else {
-            appState.closeSearch()
-            searchOpen = false
-            query = ""
+        when {
+            book != null -> appState.closeBook()
+            aboutOpen -> aboutOpen = false
+            else -> {
+                appState.closeSearch()
+                searchOpen = false
+                query = ""
+            }
         }
     }
-    BackHandler(enabled = book != null || searchOpen, onBack = goBack)
+    val atHome = book == null && !searchOpen && !aboutOpen
+    BackHandler(enabled = !atHome, onBack = goBack)
 
     Scaffold(
         topBar = {
@@ -108,23 +112,24 @@ private fun MainScreen(appState: AppState, openLink: (Uri) -> Unit) {
                 title = {
                     when {
                         book != null -> Text(book.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        aboutOpen -> Text(stringResource(R.string.about))
                         searchOpen -> SearchField(query, { query = it }) { appState.search(query) }
                         else -> Text(stringResource(R.string.app_name))
                     }
                 },
                 navigationIcon = {
-                    if (book != null || searchOpen) {
+                    if (!atHome) {
                         IconButton(onClick = goBack) {
                             Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
                         }
                     }
                 },
                 actions = {
-                    if (book == null && !searchOpen) {
+                    if (atHome) {
                         IconButton(onClick = { searchOpen = true }) {
                             Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search))
                         }
-                        MainMenu(appState)
+                        MainMenu(appState, onAbout = { aboutOpen = true })
                     }
                 },
             )
@@ -140,6 +145,7 @@ private fun MainScreen(appState: AppState, openLink: (Uri) -> Unit) {
             appState.message?.let { MessageCard(appState, it) }
             when {
                 book != null -> key(book.uri) { BookScreen(appState, book) }
+                aboutOpen -> AboutScreen(openLink)
                 searchOpen -> SearchScreen(appState, searchList)
                 else -> LibraryScreen(appState, libraryList, onSearch = { searchOpen = true })
             }
@@ -148,9 +154,8 @@ private fun MainScreen(appState: AppState, openLink: (Uri) -> Unit) {
 }
 
 @Composable
-private fun MainMenu(appState: AppState) {
+private fun MainMenu(appState: AppState, onAbout: () -> Unit) {
     var menuOpen by remember { mutableStateOf(false) }
-    var diagnosticsOpen by rememberSaveable { mutableStateOf(false) }
     var logoutOpen by rememberSaveable { mutableStateOf(false) }
 
     IconButton(onClick = { menuOpen = true }) {
@@ -164,8 +169,8 @@ private fun MainMenu(appState: AppState) {
             )
         }
         DropdownMenuItem(
-            text = { Text(stringResource(R.string.diagnostics)) },
-            onClick = { menuOpen = false; diagnosticsOpen = true },
+            text = { Text(stringResource(R.string.about)) },
+            onClick = { menuOpen = false; onAbout() },
         )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.logout)) },
@@ -173,16 +178,6 @@ private fun MainMenu(appState: AppState) {
         )
     }
 
-    if (diagnosticsOpen) {
-        AlertDialog(
-            onDismissRequest = { diagnosticsOpen = false },
-            title = { Text(stringResource(R.string.diagnostics)) },
-            text = { Text(appState.diagnostics.joinToString("\n")) },
-            confirmButton = {
-                TextButton(onClick = { diagnosticsOpen = false }) { Text(stringResource(R.string.close)) }
-            },
-        )
-    }
     if (logoutOpen) {
         AlertDialog(
             onDismissRequest = { logoutOpen = false },

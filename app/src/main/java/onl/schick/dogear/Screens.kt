@@ -1,12 +1,14 @@
 package onl.schick.dogear
 
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,8 +21,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -377,6 +381,50 @@ private fun ChapterProgress(positionMs: Long, chapter: Chapter, modifier: Modifi
     progress = { (positionMs.toFloat() / chapter.durationMs.coerceAtLeast(1)).coerceAtMost(1f) },
     modifier = modifier,
 )
+
+// --- About ---
+
+@Composable
+fun AboutScreen(openLink: (Uri) -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        Column {
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
+            Text(
+                stringResource(R.string.version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(stringResource(R.string.login_intro), Modifier.padding(top = 8.dp))
+        }
+        AboutSection(R.string.about_spotify_title, R.string.about_spotify)
+        AboutSection(R.string.about_privacy_title, R.string.about_privacy)
+        Column {
+            AboutSection(R.string.about_license_title, R.string.about_license)
+            TextButton(
+                onClick = { openLink("https://www.gnu.org/licenses/gpl-3.0.html".toUri()) },
+                contentPadding = PaddingValues(0.dp),
+            ) { Text(stringResource(R.string.about_show_license)) }
+        }
+        AboutSection(R.string.about_libraries_title, R.string.about_libraries)
+    }
+}
+
+@Composable
+private fun AboutSection(@StringRes title: Int, @StringRes text: Int) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(text))
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun AboutPreview() = DogearTheme(dynamicColor = false) { Surface { AboutScreen {} } }
 
 // --- Player ---
 
