@@ -71,7 +71,7 @@
     <string name="about_spotify_title">Spotify</string>
     <string name="about_spotify">Titles, covers and playback are provided by Spotify. Dogear is an independent project and is not affiliated with or endorsed by Spotify. Spotify is a trademark of Spotify AB.</string>
     <string name="about_privacy_title">Privacy</string>
-    <string name="about_privacy">Your library, your positions and your Spotify login are stored on this phone. If Android backup is turned on, it may include the library and positions, but never the login. Dogear itself talks only to Spotify and has no ads or tracking. Logging out deletes the data from the phone.</string>
+    <string name="about_privacy">Your library, your positions and your Spotify login are stored on this phone. Titles and chapter lists are cached for a week. If Android backup is turned on, it may include the library and positions, but never the login. Dogear itself talks only to Spotify and has no ads or tracking. Logging out deletes the data from the phone.</string>
     <string name="about_license_title">License</string>
     <string name="about_license">© 2026 Philipp Schick. Dogear is free software under the GNU General Public License, version 3, with an exception for the Spotify SDK. It comes without any warranty.</string>
     <string name="about_show_license">Show the license</string>
@@ -104,5 +104,6 @@
     <string name="error_wrong_position">The chapter is playing, but not at the requested position.</string>
     <string name="error_wrong_chapter">Spotify is playing part %1$d instead of part %2$d.</string>
     <string name="error_chapter_locked">Spotify has locked part %2$d and is playing part %1$d instead.</string>
+    <string name="error_rate_limited">Spotify is limiting requests. Please try again in %1$d min.</string>
     <string name="error_not_playing">Spotify is not playing the requested chapter.</string>
 </resources>

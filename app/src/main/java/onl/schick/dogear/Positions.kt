@@ -43,6 +43,11 @@ class PositionStore(context: Context) {
         putString("progress:$bookUri", progress.entries.joinToString(" ") { "${it.key}=${it.value}" })
     }
 
+    /** Until when Spotify wants no more requests to this group of endpoints; survives a restart. */
+    fun blockedUntil(group: String) = prefs.getLong("blocked:$group", 0)
+
+    fun block(group: String, until: Long) = prefs.edit { putLong("blocked:$group", until) }
+
     fun clear() = prefs.edit { clear() }
 }
 

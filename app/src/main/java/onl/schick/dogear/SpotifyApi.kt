@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.io.Serializable
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -18,7 +19,7 @@ data class Book(
     val people: String,
     val parts: Int,
     val coverUrl: String? = null,
-)
+) : Serializable
 
 data class Chapter(
     val index: Int,
@@ -26,13 +27,16 @@ data class Chapter(
     val title: String,
     val durationMs: Long,
     val playable: Boolean,
-)
+) : Serializable
+
+/** [nextOffset] is where the missing chapters start, or null if all are loaded. */
+data class Album(val book: Book, val chapters: List<Chapter>, val nextOffset: Int?) : Serializable
 
 class SearchPage(val books: List<Book>, val hasMore: Boolean)
 
 fun spotifyId(uri: String) = uri.substringAfterLast(':')
 
-class SpotifyApi(private val auth: SpotifyAuth) {
+class SpotifyApi(private val auth: SpotifyAuth, private val store: PositionStore) {
 
     suspend fun search(query: String, offset: Int): SearchPage {
         val page = get("/search?q=${Uri.encode(query)}&type=album&limit=$SEARCH_LIMIT&offset=$offset")
@@ -41,34 +45,32 @@ class SpotifyApi(private val auth: SpotifyAuth) {
         return SearchPage(books, !page.isNull("next") && offset + 2 * SEARCH_LIMIT <= 1000)
     }
 
-    suspend fun book(uri: String): Book = parseBook(get("/albums/${spotifyId(uri)}"))
-
     /** The album already contains its first 50 tracks, so most books need only one request. */
-    suspend fun bookWithChapters(uri: String): Pair<Book, List<Chapter>> {
-        val album = get("/albums/${spotifyId(uri)}")
-        return parseBook(album) to chapters(uri, album.optJSONObject("tracks"))
+    suspend fun album(uri: String): Album {
+        val json = get("/albums/${spotifyId(uri)}")
+        val album = Album(parseBook(json), emptyList(), 0)
+        return json.optJSONObject("tracks")?.let { album.plus(it, 0) } ?: album
     }
 
-    /** Loads all tracks, even if there are more than 50. */
-    suspend fun chapters(bookUri: String, firstPage: JSONObject? = null): List<Chapter> {
-        val result = mutableListOf<Chapter>()
-        var offset = 0
-        do {
-            val page = firstPage?.takeIf { offset == 0 }
-                ?: get("/albums/${spotifyId(bookUri)}/tracks?limit=50&offset=$offset")
-            val items = page.getJSONArray("items").objects()
-            items.forEachIndexed { i, item ->
-                if (item != null) result += Chapter(
-                    index = offset + i,
-                    uri = item.getString("uri"),
-                    title = item.optString("name"),
-                    durationMs = item.optLong("duration_ms"),
-                    playable = item.optBoolean("is_playable", true),
-                )
-            }
-            offset += items.size
-        } while (items.isNotEmpty() && !page.isNull("next"))
-        return result
+    /** Adds the next up to 50 chapters. */
+    suspend fun moreChapters(album: Album): Album {
+        val offset = album.nextOffset ?: return album
+        return album.plus(get("/albums/${spotifyId(album.book.uri)}/tracks?limit=50&offset=$offset"), offset)
+    }
+
+    private fun Album.plus(page: JSONObject, offset: Int): Album {
+        val items = page.getJSONArray("items").objects()
+        val added = items.mapIndexedNotNull { i, item ->
+            if (item == null) null else Chapter(
+                index = offset + i,
+                uri = item.getString("uri"),
+                title = item.optString("name"),
+                durationMs = item.optLong("duration_ms"),
+                playable = item.optBoolean("is_playable", true),
+            )
+        }
+        val hasMore = items.isNotEmpty() && !page.isNull("next")
+        return copy(chapters = chapters + added, nextOffset = if (hasMore) offset + items.size else null)
     }
 
     /** ID of the playback device: preferably a smartphone, otherwise the active device. */
@@ -104,16 +106,21 @@ class SpotifyApi(private val auth: SpotifyAuth) {
     private suspend fun get(path: String) = JSONObject(request("GET", path))
 
     private suspend fun request(method: String, path: String, body: JSONObject? = null): String {
+        // Spotify limits groups of endpoints separately without publishing them; this split keeps
+        // playback working while albums or the search have to wait.
+        val group = path.split('/', '?')[1]
+        val waitMs = store.blockedUntil(group) - System.currentTimeMillis()
+        if (waitMs > 0) throw AppException(R.string.error_rate_limited, (waitMs + 59_999) / 60_000)
         val token = auth.accessToken()
         return try {
-            send(method, path, body, token)
+            send(method, path, group, body, token)
         } catch (e: ApiException) {
             if (e.status != 401) throw e
-            send(method, path, body, auth.accessToken(rejected = token))
+            send(method, path, group, body, auth.accessToken(rejected = token))
         }
     }
 
-    private suspend fun send(method: String, path: String, body: JSONObject?, token: String): String =
+    private suspend fun send(method: String, path: String, group: String, body: JSONObject?, token: String): String =
         withContext(Dispatchers.IO) {
             val connection =
                 URL("https://api.spotify.com/v1$path").openConnection() as HttpURLConnection
@@ -133,7 +140,11 @@ class SpotifyApi(private val auth: SpotifyAuth) {
                 }
                 val text = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 val error = runCatching { JSONObject(text).optJSONObject("error") }.getOrNull()
-                val wait = connection.getHeaderField("Retry-After")?.let { "(retry after $it s)" }
+                val retryAfter = connection.getHeaderField("Retry-After")
+                if (status == 429) retryAfter?.toLongOrNull()?.let {
+                    store.block(group, System.currentTimeMillis() + it * 1000)
+                }
+                val wait = retryAfter?.let { "(retry after $it s)" }
                 throw ApiException(
                     status,
                     listOfNotNull(error?.optString("message"), error?.optString("reason"), wait)

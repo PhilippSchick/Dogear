@@ -13,11 +13,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.spotify.protocol.types.PlayerState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 import java.io.IOException
 
 /** What Spotify currently reports. [chapter] is null if anything but the active book is playing. */
@@ -27,8 +32,10 @@ data class Live(val chapter: Chapter?, val positionMs: Long, val paused: Boolean
 class AppState private constructor(private val app: Context) {
     private val scope = MainScope()
     private val auth = SpotifyAuth(app)
-    private val api = SpotifyApi(auth)
     private val store = PositionStore(app)
+    private val api = SpotifyApi(auth, store)
+    private val cache = BookCache(File(app.cacheDir, "books"))
+    private val bookLock = Mutex()
     private val remote = SpotifyRemote(app, ::onRemoteChange)
 
     var loggedIn by mutableStateOf(auth.isLoggedIn)
@@ -52,10 +59,11 @@ class AppState private constructor(private val app: Context) {
     private var searchOffset = 0
     private var searchJob: Job? = null
 
-    /** URIs of the saved books; their titles are not stored and arrive later in [libraryBooks]. */
+    /** URIs of the saved books; their titles arrive later in [libraryBooks]. */
     var library by mutableStateOf(store.library)
         private set
     val libraryBooks = mutableStateMapOf<String, Book>()
+    /** Only books whose chapters are all loaded. */
     private val libraryChapters = mutableStateMapOf<String, List<Chapter>>()
     private var libraryJob: Job? = null
 
@@ -107,6 +115,7 @@ class AppState private constructor(private val app: Context) {
 
     init {
         activePosition = activeUri?.let(store::load)
+        scope.launch(Dispatchers.IO) { cache.deleteExpired() }
         if (loggedIn) loadActiveBook()
     }
 
@@ -134,6 +143,8 @@ class AppState private constructor(private val app: Context) {
         remote.disconnect()
         auth.logout()
         store.clear()
+        // The lock waits for a book that is just being saved.
+        scope.launch { bookLock.withLock { withContext(Dispatchers.IO) { cache.clear() } } }
         loggedIn = false
         starting = false
         searching = false
@@ -215,7 +226,7 @@ class AppState private constructor(private val app: Context) {
     /** In the car the app may never have been opened, so nothing has loaded the titles yet. */
     suspend fun loadForCar() {
         if (!loggedIn) return
-        if (libraryJob?.isActive != true) loadLibrary()
+        loadLibrary()
         activeJob?.join()
         libraryJob?.join()
     }
@@ -383,17 +394,39 @@ class AppState private constructor(private val app: Context) {
         return libraryChapters[uri]?.let { bookProgress(it, store.loadProgress(uri)) }
     }
 
-    /** Loads the missing titles and chapter lengths. */
-    // shortcut: one request per book and app start, load only visible rows once libraries get large
+    /**
+     * Asks Spotify only for books that are neither loaded nor cached. One at a time, so that the
+     * active book is not requested twice at launch. Every step is cached, so that an interrupted
+     * book continues where it stopped.
+     */
+    private suspend fun loadAlbum(uri: String, allChapters: Boolean = true): Album = bookLock.withLock {
+        val book = libraryBooks[uri]
+        val chapters = libraryChapters[uri]
+        if (book != null && chapters != null) return@withLock Album(book, chapters, null)
+        var album = withContext(Dispatchers.IO) { cache.load(uri) } ?: api.album(uri).also { save(it) }
+        libraryBooks[uri] = album.book
+        while (allChapters && album.nextOffset != null) {
+            album = api.moreChapters(album).also { save(it) }
+        }
+        if (album.nextOffset == null) libraryChapters[uri] = album.chapters
+        album
+    }
+
+    private suspend fun save(album: Album) = withContext(Dispatchers.IO) { cache.save(album) }
+
+    /** Loads the missing titles, and for started books all chapter lengths to show the progress. */
+    // shortcut: at least one request per book and week, load only visible rows once libraries get large
     private fun loadLibrary() {
-        libraryJob?.cancel()
+        // A running job also picks up books added meanwhile.
+        if (libraryJob?.isActive == true) return
         libraryJob = scope.launch {
             attempt("Library", R.string.library_failed) {
-                (library - libraryBooks.keys).forEach { uri ->
+                val tried = mutableSetOf<String>()
+                while (true) {
+                    val uri = library.firstOrNull { it !in tried && isMissing(it) } ?: break
+                    tried += uri
                     try {
-                        val (book, chapters) = api.bookWithChapters(uri)
-                        libraryBooks[uri] = book
-                        libraryChapters[uri] = chapters
+                        loadAlbum(uri, allChapters = isStarted(uri))
                     } catch (e: ApiException) {
                         // One withdrawn album must not hide the others.
                         if (e.status != 404) throw e
@@ -402,6 +435,11 @@ class AppState private constructor(private val app: Context) {
             }
         }
     }
+
+    private fun isStarted(uri: String) = store.load(uri) != null
+
+    private fun isMissing(uri: String) =
+        uri !in libraryBooks || (isStarted(uri) && uri !in libraryChapters)
 
     /** Without a loaded title the book still opens, so it can be removed. */
     fun openFromLibrary(uri: String) =
@@ -419,7 +457,7 @@ class AppState private constructor(private val app: Context) {
         openJob = scope.launch {
             val label = "Chapters"
             attempt(label, R.string.chapters_failed) {
-                val chapters = api.chapters(book.uri)
+                val chapters = loadAlbum(book.uri).chapters
                 openChapters = chapters
                 log("$label: ok, ${chapters.size} loaded, ${chapters.count { !it.playable }} locked")
             }
@@ -432,14 +470,15 @@ class AppState private constructor(private val app: Context) {
         openBook = null
     }
 
-    /** Title and chapter list are not stored, so they are reloaded after launch. */
+    /** Only the position is stored permanently, so title and chapters are loaded after launch. */
     private fun loadActiveBook() {
         val uri = activeUri ?: return
         activeJob?.cancel()
         activeJob = scope.launch {
             attempt("Saved book", R.string.saved_book_failed) {
-                activeChapters = api.chapters(uri)
-                activeBook = api.book(uri)
+                val (book, chapters) = loadAlbum(uri)
+                activeChapters = chapters
+                activeBook = book
                 log("Saved book: ok")
             }
         }
@@ -485,8 +524,7 @@ class AppState private constructor(private val app: Context) {
         return scope.launch {
             var begin: (() -> Unit)? = null
             attempt("Book", R.string.playback_failed) {
-                val chapters = api.chapters(uri)
-                val book = libraryBooks[uri] ?: api.book(uri)
+                val (book, chapters) = loadAlbum(uri)
                 val position = store.load(uri)
                     ?: chapters.firstOrNull { it.playable }?.let { Position(it.index, it.uri, 0) }
                     ?: throw AppException(R.string.error_not_playing)
