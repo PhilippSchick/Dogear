@@ -6,6 +6,7 @@ import android.util.Base64
 import androidx.annotation.StringRes
 import androidx.core.content.edit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -83,15 +84,20 @@ class SpotifyAuth(context: Context) {
 
         val refresh = prefs.getString("refresh", null)
             ?: throw LoginRequiredException(R.string.error_not_logged_in)
-        val response = requestToken(
-            "grant_type" to "refresh_token",
-            "refresh_token" to refresh,
-            "client_id" to BuildConfig.SPOTIFY_CLIENT_ID,
-        )
-        // Logged out during the request: do not store the token again.
-        if (!isLoggedIn) throw LoginRequiredException(R.string.error_not_logged_in)
-        store(response)
-        response.getString("access_token")
+        // Spotify may replace the refresh token, so a cancelled caller must not lose the response.
+        withContext(NonCancellable) {
+            val response = requestToken(
+                "grant_type" to "refresh_token",
+                "refresh_token" to refresh,
+                "client_id" to BuildConfig.SPOTIFY_CLIENT_ID,
+            )
+            // Logged out during the request, perhaps already logged in again: do not store the old login.
+            if (prefs.getString("refresh", null) != refresh) {
+                throw LoginRequiredException(R.string.error_not_logged_in)
+            }
+            store(response)
+            response.getString("access_token")
+        }
     }
 
     fun logout() = prefs.edit { clear() }
