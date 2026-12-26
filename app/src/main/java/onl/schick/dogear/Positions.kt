@@ -1,6 +1,7 @@
 package onl.schick.dogear
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import java.util.Locale
 import kotlin.math.abs
@@ -40,8 +41,13 @@ class PositionStore(context: Context) {
 
     fun save(bookUri: String, position: Position, progress: Map<Int, Long>) = prefs.edit {
         putString("pos:$bookUri", "${position.chapterIndex}|${position.chapterUri}|${position.positionMs}")
-        putString("progress:$bookUri", progress.entries.joinToString(" ") { "${it.key}=${it.value}" })
+        putProgress(bookUri, progress)
     }
+
+    fun saveProgress(bookUri: String, progress: Map<Int, Long>) = prefs.edit { putProgress(bookUri, progress) }
+
+    private fun SharedPreferences.Editor.putProgress(bookUri: String, progress: Map<Int, Long>) =
+        putString("progress:$bookUri", progress.entries.joinToString(" ") { "${it.key}=${it.value}" })
 
     /** Until when Spotify wants no more requests to this group of endpoints; survives a restart. */
     fun blockedUntil(group: String) = prefs.getLong("blocked:$group", 0)
@@ -75,6 +81,14 @@ fun progressFrom(saved: String?, position: Position?): Map<Int, Long> = when {
         (position.chapterIndex to position.positionMs)
     else -> emptyMap()
 }
+
+/**
+ * Everything before the current chapter counts as finished. Not saved, so that starting a later
+ * chapter by mistake does not overwrite the progress of the earlier ones.
+ */
+fun withEarlierFinished(progress: Map<Int, Long>, position: Position?): Map<Int, Long> =
+    if (position == null) progress
+    else progress + (0 until position.chapterIndex).associateWith { FINISHED }
 
 /** A finished chapter stays finished, even when it is played again. */
 fun advance(progress: Map<Int, Long>, chapter: Chapter, positionMs: Long): Map<Int, Long> = when {

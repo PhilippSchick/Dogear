@@ -40,6 +40,9 @@
     <string name="chapter_finished">%1$s · finished</string>
     <!-- %1$s is the position in the chapter, %2$s its duration -->
     <string name="chapter_started">%1$s / %2$s</string>
+    <string name="chapter_menu">Options for part %1$d</string>
+    <string name="mark_finished">Mark as finished</string>
+    <string name="mark_unfinished">Mark as not finished</string>
     <!-- %1$s is the author -->
     <plurals name="author_and_parts">
         <item quantity="one">%1$s · %2$d part</item>

@@ -95,6 +95,15 @@ class PositionsTest {
     }
 
     @Test
+    fun `Chapters before the current one count as finished`() {
+        val progress = mapOf(0 to 5_000L, 2 to 7_000L, 3 to 1_000L)
+        val shown = withEarlierFinished(progress, Position(2, "spotify:track:ccc", 7_000))
+        assertEquals(mapOf(0 to FINISHED, 1 to FINISHED, 2 to 7_000L, 3 to 1_000L), shown)
+        assertEquals(progress, withEarlierFinished(progress, Position(0, "spotify:track:aaa", 5_000)))
+        assertEquals(progress, withEarlierFinished(progress, null))
+    }
+
+    @Test
     fun `Chapter is finished near its end and stays finished`() {
         val started = advance(emptyMap(), chapters[0], 30_000)
         assertEquals(mapOf(0 to 30_000L), started)

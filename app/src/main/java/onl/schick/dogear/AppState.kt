@@ -325,8 +325,18 @@ class AppState private constructor(private val app: Context) {
         activePosition = position
         if (openBook?.uri == uri) {
             openPosition = position
-            openProgress = progress
+            openProgress = shownProgress(uri)
         }
+    }
+
+    private fun shownProgress(uri: String) = withEarlierFinished(store.loadProgress(uri), store.load(uri))
+
+    /** Marks a chapter of the open book; one marked as not finished starts from the beginning. */
+    fun markFinished(chapter: Chapter, finished: Boolean) {
+        val uri = openBook?.uri ?: return
+        val progress = store.loadProgress(uri)
+        store.saveProgress(uri, if (finished) progress + (chapter.index to FINISHED) else progress - chapter.index)
+        openProgress = shownProgress(uri)
     }
 
     // --- Search and chapters ---
@@ -391,7 +401,7 @@ class AppState private constructor(private val app: Context) {
     fun libraryProgress(uri: String): BookProgress? {
         // Read first for the same reason as in savedPosition().
         activePosition
-        return libraryChapters[uri]?.let { bookProgress(it, store.loadProgress(uri)) }
+        return libraryChapters[uri]?.let { bookProgress(it, shownProgress(uri)) }
     }
 
     /**
@@ -451,7 +461,7 @@ class AppState private constructor(private val app: Context) {
         openBook = book
         openChapters = null
         openPosition = store.load(book.uri)
-        openProgress = store.loadProgress(book.uri)
+        openProgress = shownProgress(book.uri)
         openJob?.cancel()
         openLoading = true
         openJob = scope.launch {
@@ -489,7 +499,8 @@ class AppState private constructor(private val app: Context) {
     /** Continues a started chapter; new and finished ones play from the beginning. */
     fun play(chapter: Chapter) {
         val book = openBook ?: return
-        val positionMs = openProgress[chapter.index]?.takeIf { it != FINISHED } ?: 0
+        // Not openProgress: going back after skipping ahead by mistake continues where it stopped.
+        val positionMs = store.loadProgress(book.uri)[chapter.index]?.takeIf { it != FINISHED } ?: 0
         start(book.uri, Position(chapter.index, chapter.uri, positionMs)) {
             activeJob?.cancel()
             activeBook = book

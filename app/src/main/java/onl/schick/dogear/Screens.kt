@@ -29,6 +29,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -287,6 +289,10 @@ fun BookScreen(appState: AppState, book: Book) {
                 progress = appState.openProgress[chapter.index],
                 current = chapter.index == current,
                 enabled = chapter.playable && !appState.starting,
+                // Earlier chapters always count as finished, so there is nothing to choose.
+                onMark = if (chapter.index < (current ?: 0)) null else { finished ->
+                    appState.markFinished(chapter, finished)
+                },
                 onClick = { appState.play(chapter) },
             )
         }
@@ -338,7 +344,14 @@ private fun BookHeader(appState: AppState, book: Book) {
 }
 
 @Composable
-private fun ChapterRow(chapter: Chapter, progress: Long?, current: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun ChapterRow(
+    chapter: Chapter,
+    progress: Long?,
+    current: Boolean,
+    enabled: Boolean,
+    onMark: ((finished: Boolean) -> Unit)?,
+    onClick: () -> Unit,
+) {
     val duration = formatTime(chapter.durationMs)
     val started = progress != null && progress != FINISHED
     Row(
@@ -385,6 +398,23 @@ private fun ChapterRow(chapter: Chapter, progress: Long?, current: Boolean, enab
                         .padding(top = 4.dp),
                 )
             }
+        }
+        if (onMark != null) ChapterMenu(chapter, finished = progress == FINISHED, onMark)
+    }
+}
+
+@Composable
+private fun ChapterMenu(chapter: Chapter, finished: Boolean, onMark: (finished: Boolean) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(painterResource(R.drawable.ic_more), stringResource(R.string.chapter_menu, chapter.index + 1))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(if (finished) R.string.mark_unfinished else R.string.mark_finished)) },
+                onClick = { open = false; onMark(!finished) },
+            )
         }
     }
 }
@@ -575,9 +605,9 @@ private fun RowsPreview() {
             Column {
                 BookRow(book, "Part 3, 5:00 · 42% · 125/298 min") {}
                 BookRow(null, "Not started") {}
-                ChapterRow(chapter.copy(index = 1, title = "Chapter Two"), FINISHED, current = false, enabled = true) {}
-                ChapterRow(chapter, 300_000, current = true, enabled = true) {}
-                ChapterRow(chapter.copy(index = 103), null, current = false, enabled = true) {}
+                ChapterRow(chapter.copy(index = 1, title = "Chapter Two"), FINISHED, current = false, enabled = true, null) {}
+                ChapterRow(chapter, 300_000, current = true, enabled = true, {}) {}
+                ChapterRow(chapter.copy(index = 103), null, current = false, enabled = true, {}) {}
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                     Column {
                         PlayerRow(book, chapter, Position(2, "c", 300_000), playing = true, starting = false, {}, {}, {}, {})

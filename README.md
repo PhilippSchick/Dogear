@@ -11,7 +11,8 @@ Dogear is an independent project and is not affiliated with or endorsed by Spoti
 ## Features
 
 - **Library:** keep several audiobooks, each with its own position and the progress of the whole book.
-- **Chapters:** see which chapters are finished or started, and continue each one where you left off.
+- **Chapters:** see which chapters are finished or started, mark them as finished yourself, and continue
+  each one where you left off.
 - **Listening in between:** play music in Spotify without losing your place in the book.
 - **Player:** seek within the chapter, or use the notification to skip 15 seconds or a whole chapter.
 - **Android Auto:** choose a book from your library, resume it and skip while driving.
