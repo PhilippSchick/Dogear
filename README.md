@@ -89,5 +89,7 @@ not covered by this license either. It is used to attribute content as required 
 
 ## Contributing
 
+[Architecture](docs/ARCHITECTURE.md) gives an overview of the code.
+
 Contributions are welcome. By submitting one, you agree to license it under the GNU GPL version 3
 with the additional permission above.
