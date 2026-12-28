@@ -5,6 +5,8 @@ All notable changes to Dogear, newest first. Each version is a Git tag. The form
 
 ## [Unreleased]
 
+## [v1.1] - 2026-12-28
+
 ### Added
 
 - Mark a chapter as finished, or as not finished, from its menu on the book page.
@@ -38,5 +40,6 @@ First release.
 - Android Auto: choose a book from the library with its cover, resume it and skip while driving.
 - About page with version, privacy and license information.
 
-[Unreleased]: https://github.com/PhilippSchick/Dogear/compare/v1.0...HEAD
+[Unreleased]: https://github.com/PhilippSchick/Dogear/compare/v1.1...HEAD
+[v1.1]: https://github.com/PhilippSchick/Dogear/compare/v1.0...v1.1
 [v1.0]: https://github.com/PhilippSchick/Dogear/releases/tag/v1.0
