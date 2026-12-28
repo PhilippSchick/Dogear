@@ -8,32 +8,32 @@ import org.junit.Test
 
 class PositionsTest {
     private val chapters = listOf(
-        Chapter(0, "spotify:track:aaa", "Teil 1", 60_000, true),
-        Chapter(1, "spotify:track:bbb", "Teil 2", 60_000, true),
+        Chapter(0, "spotify:track:aaa", "Part 1", 60_000, true),
+        Chapter(1, "spotify:track:bbb", "Part 2", 60_000, true),
     )
 
     @Test
-    fun `Musik gehoert nicht zum Buch`() {
-        assertNull(findChapter(chapters, "spotify:track:zzz", "Lied", 60_000))
-        assertNull(findChapter(chapters, "spotify:track:zzz", "Teil 1", 200_000))
+    fun `Music does not belong to the book`() {
+        assertNull(findChapter(chapters, "spotify:track:zzz", "Song", 60_000))
+        assertNull(findChapter(chapters, "spotify:track:zzz", "Part 1", 200_000))
         assertNull(findChapter(chapters, null, null, 0))
     }
 
     @Test
-    fun `Kapitel wird an der URI erkannt`() {
+    fun `Chapter is recognized by its URI`() {
         assertEquals(0, findChapter(chapters, "spotify:track:aaa", null, 0)?.index)
         assertEquals(1, findChapter(chapters, "spotify:track:bbb", null, 0)?.index)
     }
 
     @Test
-    fun `Andere Fassung wird an Titel und Laenge erkannt`() {
-        assertEquals(1, findChapter(chapters, "spotify:track:zzz", "Teil 2", 60_900)?.index)
-        val doppelt = chapters + chapters[1].copy(index = 2, uri = "spotify:track:ccc")
-        assertNull(findChapter(doppelt, "spotify:track:zzz", "Teil 2", 60_000))
+    fun `Another version is recognized by title and length`() {
+        assertEquals(1, findChapter(chapters, "spotify:track:zzz", "Part 2", 60_900)?.index)
+        val ambiguous = chapters + chapters[1].copy(index = 2, uri = "spotify:track:ccc")
+        assertNull(findChapter(ambiguous, "spotify:track:zzz", "Part 2", 60_000))
     }
 
     @Test
-    fun `Alter pausierter Stand gilt nicht als angekommen`() {
+    fun `Old paused state does not count as arrived`() {
         assertFalse(isAtTarget(67_828, paused = true, targetMs = 67_828))
         assertFalse(isAtTarget(300, paused = false, targetMs = 67_828))
         assertTrue(isAtTarget(68_100, paused = false, targetMs = 67_828))
@@ -75,7 +75,7 @@ class PositionsTest {
 
     @Test
     fun `Book progress adds up all chapters`() {
-        val more = chapters + Chapter(2, "spotify:track:ccc", "Teil 3", 120_000, true)
+        val more = chapters + Chapter(2, "spotify:track:ccc", "Part 3", 120_000, true)
         assertEquals(BookProgress(0, 240_000), bookProgress(more, emptyMap()))
         val heard = bookProgress(more, mapOf(0 to FINISHED, 1 to 30_000L))
         assertEquals(BookProgress(90_000, 240_000), heard)
@@ -124,7 +124,7 @@ class PositionsTest {
     }
 
     @Test
-    fun `Zeit schreiben`() {
+    fun `Time is formatted`() {
         assertEquals("0:00", formatTime(0))
         assertEquals("12:30", formatTime(750_999))
         assertEquals("1:02:03", formatTime(3_723_000))

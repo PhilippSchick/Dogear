@@ -21,6 +21,7 @@ data class Book(
     val coverUrl: String? = null,
 ) : Serializable
 
+/** [index] counts from 0, the UI shows it from 1. Spotify has locked chapters that are not [playable]. */
 data class Chapter(
     val index: Int,
     val uri: String,

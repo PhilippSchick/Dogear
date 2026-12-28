@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.URL
 
-// Memory only: Spotify content is not stored. A 300 pixel cover takes about 350 KB.
+// Memory only: covers are not stored. A 300 pixel cover takes about 350 KB.
 private val covers = LruCache<String, ImageBitmap>(50)
 
 /** Spotify's design rules: never crop, cover or tint artwork; 4 dp corners, 8 dp when large. */

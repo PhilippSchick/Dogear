@@ -8,7 +8,16 @@ import kotlin.math.abs
 
 data class Position(val chapterIndex: Int, val chapterUri: String, val positionMs: Long)
 
-/** Stores only IDs, chapter numbers and positions per book, no titles or covers. */
+/**
+ * Stores the library and positions permanently, but no titles or covers. Installed apps already hold
+ * data in this format, so a change must still read the old one:
+ * - `library`: book URIs separated by spaces
+ * - `active`: URI of the book most recently started
+ * - `tracking`: see [tracking]
+ * - `pos:<book URI>`: `chapterIndex|chapterUri|positionMs`
+ * - `progress:<book URI>`: `chapterIndex=positionMs` separated by spaces, or [FINISHED] as position
+ * - `blocked:<endpoint group>`: end of Spotify's rate limit in ms since 1970
+ */
 class PositionStore(context: Context) {
     private val prefs = context.getSharedPreferences("positions", Context.MODE_PRIVATE)
 
@@ -66,6 +75,7 @@ fun libraryFrom(saved: String?, keys: Set<String>): List<String> =
 fun carBooks(active: Book?, library: List<String>, known: Map<String, Book>): List<Book> =
     listOfNotNull(active) + library.filter { it != active?.uri }.mapNotNull { known[it] }
 
+/** Saved in place of a position, so this value must never change. */
 const val FINISHED = Long.MAX_VALUE
 
 // Spotify's crossfade can skip up to the last 12 seconds, and progress is only saved every 5 seconds.
@@ -137,6 +147,7 @@ fun findChapter(chapters: List<Chapter>, uri: String?, title: String?, durationM
 /**
  * Paused does not count: right after the start command Spotify still reports the old state, which
  * is exactly on target when resuming, and only then restarts the chapter from the beginning.
+ * Accepts 2 seconds before to 15 seconds after the target, because playback runs on between checks.
  */
 fun isAtTarget(positionMs: Long, paused: Boolean, targetMs: Long) =
     !paused && positionMs - targetMs in -2_000..15_000

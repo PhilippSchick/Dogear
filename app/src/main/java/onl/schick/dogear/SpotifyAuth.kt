@@ -100,6 +100,7 @@ class SpotifyAuth(context: Context) {
         }
     }
 
+    /** Deletes only the login; [AppState.logout] also deletes the library and positions. */
     fun logout() = prefs.edit { clear() }
 
     private fun store(response: JSONObject) = prefs.edit {

@@ -28,7 +28,16 @@ import java.io.IOException
 /** What Spotify currently reports. [chapter] is null if anything but the active book is playing. */
 data class Live(val chapter: Chapter?, val positionMs: Long, val paused: Boolean)
 
-/** App state, one per process, shared by the UI and [PlaybackService]. */
+/**
+ * App state, one per process, shared by the UI and [PlaybackService]. Use from the main thread only.
+ *
+ * Spotify is reached in two ways: [SpotifyRemote] reports what is playing, pauses and seeks;
+ * [SpotifyApi] searches, loads books and starts playback right at a position.
+ *
+ * Starting a chapter turns tracking off, sends the start command and waits until Spotify really plays
+ * the target. Only then is tracking turned on again, so a failed start never overwrites a saved
+ * position. While tracking, [ensureLoop] polls Spotify every second and [track] saves the position.
+ */
 class AppState private constructor(private val app: Context) {
     private val scope = MainScope()
     private val auth = SpotifyAuth(app)
@@ -331,7 +340,10 @@ class AppState private constructor(private val app: Context) {
 
     private fun shownProgress(uri: String) = withEarlierFinished(store.loadProgress(uri), store.load(uri))
 
-    /** Marks a chapter of the open book; one marked as not finished starts from the beginning. */
+    /**
+     * Marks a chapter of the open book. One marked as not finished starts from the beginning when
+     * tapped; the book's saved position stays, so "Resume" still continues there.
+     */
     fun markFinished(chapter: Chapter, finished: Boolean) {
         val uri = openBook?.uri ?: return
         val progress = store.loadProgress(uri)
@@ -737,6 +749,7 @@ class AppState private constructor(private val app: Context) {
     companion object {
         private const val SAVE_INTERVAL_MS = 5_000L
         private const val IDLE_TIMEOUT_MS = 10 * 60_000L
+        /** Checks in [awaitTarget], 300 ms apart: at least 12 seconds before a start counts as failed. */
         private const val ATTEMPTS = 40
 
         // Holds only the application context, which lives as long as the process.
