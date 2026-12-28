@@ -15,6 +15,7 @@ All notable changes to Dogear, newest first. Each version is a Git tag. The form
 - Dogear sends far fewer requests to Spotify: titles and chapter lists are cached for a week, and
   interrupted loading continues where it stopped.
 - When Spotify limits requests, Dogear waits as long as Spotify asks and shows the remaining time.
+- The about page shows the exact version, taken from the Git tag.
 - Updated the AndroidX libraries.
 
 ### Fixed

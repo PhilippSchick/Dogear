@@ -11,6 +11,12 @@ val spotifyClientId: String = Properties().apply {
         .asText.orNull?.let { load(it.reader()) }
 }.getProperty("spotify.clientId", "").trim()
 
+/** Empty if the source was downloaded without its Git history. */
+fun git(vararg args: String): String = providers.exec {
+    commandLine("git", *args)
+    isIgnoreExitValue = true
+}.standardOutput.asText.get().trim()
+
 android {
     namespace = "onl.schick.dogear"
     compileSdk {
@@ -21,8 +27,10 @@ android {
         applicationId = "onl.schick.dogear"
         minSdk = 33
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        // Grows with every commit; Android rejects updates with a lower number.
+        versionCode = git("rev-list", "--count", "HEAD").toIntOrNull() ?: 1
+        // The tag, followed by commit count and hash if the build is not exactly the tagged commit.
+        versionName = git("describe", "--tags", "--always", "--dirty").removePrefix("v").ifEmpty { "unknown" }
 
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"$spotifyClientId\"")
     }
