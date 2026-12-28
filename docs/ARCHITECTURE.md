@@ -39,7 +39,7 @@ flowchart TD
 | `PlaybackService.kt`           | Media3 service for the notification and Android Auto                           |
 | `SpotifyRemote.kt`             | Wraps the App Remote SDK, which controls the installed Spotify app             |
 | `SpotifyApi.kt`                | Web API requests, rate limits, and the models `Book`, `Chapter` and `Album`    |
-| `SpotifyAuth.kt`               | Login with PKCE, stores and renews the tokens                                  |
+| `SpotifyAuth.kt`               | Login with PKCE, stores the client ID, stores and renews the tokens            |
 | `Positions.kt`                 | `PositionStore` and the rules for positions and progress, as plain functions   |
 | `BookCache.kt`                 | Titles and chapter lists on disk                                               |
 | `Cover.kt`, `CoverProvider.kt` | Covers for the UI and for Android Auto                                         |
@@ -104,6 +104,7 @@ finished too, but this is only calculated for display and not saved.
 |------------------------------|---------------------------------------------|--------------------|
 | Library, positions, progress | Preferences `positions`                     | Until logout       |
 | Login tokens                 | Preferences `tokens`, excluded from backups | Until logout       |
+| Client ID the user entered   | Preferences `tokens`, excluded from backups | Until replaced     |
 | Titles and chapter lists     | Files in the cache directory                | One week           |
 | Covers                       | Memory                                      | While the app runs |
 
@@ -143,9 +144,10 @@ work while the search has to wait.
 
 ## Tests
 
-`./gradlew testDebugUnitTest` runs the unit tests for the rules in `Positions.kt` and for `BookCache`. Put new
-logic into plain functions like those, so it can be tested without Android. Login, playback and Android
-Auto have no automated tests and must be tried on a device with the Spotify app.
+`./gradlew testDebugUnitTest` runs the unit tests for the rules in `Positions.kt`, for `BookCache` and for
+checking the client ID. Put new logic into plain functions like those, so it can be tested without
+Android. Login, playback and Android Auto have no automated tests and must be tried on a device with the
+Spotify app.
 
 ## Where to start
 

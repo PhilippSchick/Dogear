@@ -5,6 +5,11 @@ All notable changes to Dogear, newest first. Each version is a Git tag. The form
 
 ## [Unreleased]
 
+### Changed
+
+- Every user enters their own Spotify client ID during setup; none is built into the APK any more. After
+  updating, enter it once and log in again. Your library and positions are kept.
+
 ## [v1.1] - 2026-12-28
 
 ### Added

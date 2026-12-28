@@ -9,8 +9,8 @@ You need:
 
 - A phone with Android 13 or later
 - The Spotify app, logged in with a Premium account
-- Access to Dogear: tell the person who gave you the APK which email address your Spotify account uses.
-  They have to add it in the Spotify developer dashboard, otherwise Spotify rejects your requests.
+- A Spotify client ID. [Get a client ID](#get-a-client-id) explains how to create your own. You can also
+  use the one of a friend or family member who has added you to their app.
 - For the car: Android Auto, already set up and working with your car
 
 Only install an APK that you got directly from someone you trust.
@@ -33,9 +33,24 @@ Only install an APK that you got directly from someone you trust.
   **Allow apps from unverified developers** under **Settings > System > Developer options**. This
   one-time step includes a waiting period of 24 hours.
 
+## Get a client ID
+
+Spotify allows only five people per client ID, so Dogear does not come with one. You do this once.
+
+1. Open Dogear and tap **Get started**. It guides you through the following steps.
+2. Tap **Open the Spotify dashboard**, log in with your Premium account and create an app. You can choose
+   any name and description.
+3. Enter the **redirect URI** exactly as Dogear shows it: `onl.schick.dogear://callback`
+4. Under **Android packages**, enter the **package name** and the **SHA-1 fingerprint** from Dogear.
+   The buttons next to the values copy them.
+5. If you are asked which APIs you want to use, choose **Web API** and **Android**. Save the app.
+6. Add everyone who will use this client ID under user management, with the email address of their
+   Spotify account.
+7. Copy the **client ID**. Dogear does not need the client secret; never pass that on.
+
 ## Set up Dogear
 
-1. Open Dogear, tap **Log in with Spotify** and confirm.
+1. Enter the client ID on the last page of the setup, tap **Log in with Spotify** and confirm.
 2. If Spotify asks whether Dogear may control it, allow it.
 3. Search for an audiobook, open it and tap **Add to library** or **Play**.
 4. Check that playback works on the phone before you try it in the car.
@@ -71,12 +86,16 @@ the phone before you drive.
 | Dogear is missing in the car | Check **Unknown sources** again. Then look in the Android Auto settings under **Customize launcher** whether Dogear is turned on, and reconnect the phone. |
 | The list of books is empty | Open Dogear on the phone, log in and add a book that is not finished. |
 | "Could not connect to the Spotify app" | Open Spotify, check that you are logged in, then tap **Connect** in Dogear. |
-| Login fails, or you see "HTTP 403" | Your Spotify account has probably not been added yet, see [Before you start](#before-you-start). |
+| The browser shows an error instead of the login | The client ID or the redirect URI is wrong. Go back to Dogear and compare both with the dashboard. |
+| Login works, but Dogear cannot connect to the Spotify app | Check the package name and SHA-1 fingerprint in the dashboard. |
+| Login fails, or you see "HTTP 403" | Your Spotify account has probably not been added under user management, see [Get a client ID](#get-a-client-id). |
 | "Spotify is limiting requests" | Wait as long as the message says. Do not log out, that does not help. |
 
 ## Updates
 
 Install the new APK over the old one. Your library and positions are kept.
+
+After updating from version 1.1 or older, Dogear asks for a client ID once. Enter it and log in again.
 
 Do not uninstall Dogear or log out first: both delete your library and all saved positions. If Android
 reports a conflict with the installed app, ask the person who gave you the APK. It was probably signed

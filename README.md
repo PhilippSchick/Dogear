@@ -24,6 +24,8 @@ Dogear finds only albums, not the audiobooks in Spotify's own audiobook section.
 
 - Android 13 or later
 - The Spotify app, installed and logged in with a Premium account
+- A client ID from the [Spotify developer dashboard](https://developer.spotify.com/dashboard), your own
+  or that of someone who has added you to their app
 
 ## Installing
 
@@ -44,17 +46,13 @@ turn it on in Android Auto.
    Or download the file by hand from the
    [release page](https://github.com/spotify/android-sdk/releases/tag/v0.8.0-appremote_v2.1.0-auth)
    and put it in `app/libs/`.
-2. Create an app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) with
-   the redirect URI `onl.schick.dogear://callback`, the package name `onl.schick.dogear` and the
-   SHA-1 fingerprint of your signing key. `./gradlew signingReport` shows the fingerprint. Add everyone
-   who will use the app under user management; Spotify allows up to five people for personal apps.
-3. Add its client ID to `local.properties`:
+2. Run `./gradlew assembleDebug`. The APK ends up in `app/build/outputs/apk/debug/`.
+3. Install it and [get a client ID](docs/INSTALL.md#get-a-client-id). The app shows the SHA-1 fingerprint
+   of the key it was signed with. Your own build has a different fingerprint than the published APK, so
+   add it to your app in the dashboard as well.
 
-   ```properties
-   spotify.clientId=your-client-id
-   ```
-
-4. Run `./gradlew assembleDebug`. The APK ends up in `app/build/outputs/apk/debug/`.
+No client ID is built into the APK. Sign every published APK with the same key, otherwise updates fail and
+the fingerprint that users have registered no longer matches.
 
 To try Android Auto without a car, use the
 [Desktop Head Unit](https://developer.android.com/training/cars/testing/dhu). Android Auto shows apps

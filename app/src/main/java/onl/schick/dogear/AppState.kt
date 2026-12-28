@@ -45,7 +45,7 @@ class AppState private constructor(private val app: Context) {
     private val api = SpotifyApi(auth, store)
     private val cache = BookCache(File(app.cacheDir, "books"))
     private val bookLock = Mutex()
-    private val remote = SpotifyRemote(app, ::onRemoteChange)
+    private val remote = SpotifyRemote(app, auth::clientId, ::onRemoteChange)
 
     var loggedIn by mutableStateOf(auth.isLoggedIn)
         private set
@@ -130,7 +130,9 @@ class AppState private constructor(private val app: Context) {
 
     // --- Login ---
 
-    fun loginUri(): Uri = auth.loginUri()
+    val clientId get() = auth.clientId
+
+    fun loginUri(clientId: String): Uri = auth.loginUri(clientId)
 
     fun handleCallback(uri: Uri) {
         scope.launch {
@@ -247,6 +249,7 @@ class AppState private constructor(private val app: Context) {
     /** In the car playback may start while the app was never opened. */
     private suspend fun ensureConnected() {
         if (connected) return
+        if (!loggedIn) throw LoginRequiredException(R.string.error_not_logged_in)
         remote.connect(askUser = false)
         withTimeoutOrNull(15_000) {
             while (!connected) delay(200)

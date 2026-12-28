@@ -9,7 +9,28 @@
     <string name="logout_warning">This also deletes your library and all saved positions from this phone.</string>
     <string name="logged_out">Logged out, saved data deleted.</string>
     <string name="connect">Connect</string>
-    <string name="client_id_missing">Client ID missing: add spotify.clientId to local.properties.</string>
+
+    <!-- Setup: every user enters the client ID of an app in Spotify's developer dashboard -->
+    <string name="client_id">Spotify client ID</string>
+    <string name="client_id_invalid">A client ID has 32 characters: digits and the letters a to f.</string>
+    <string name="setup_start">Get started</string>
+    <string name="setup_skip">I already have a client ID</string>
+    <!-- %1$d is the current step, %2$d the number of steps -->
+    <string name="setup_step">Step %1$d of %2$d</string>
+    <string name="setup_create_title">Create a Spotify app</string>
+    <string name="setup_create">Dogear needs a client ID from Spotify. Log in to the Spotify dashboard with your Premium account and create an app there. Any name will do.</string>
+    <string name="setup_values_title">Enter these values</string>
+    <string name="setup_values">Copy them into your app in the dashboard. The package name and the fingerprint belong under “Android packages”.</string>
+    <string name="setup_users_title">Add the users</string>
+    <string name="setup_users">In the dashboard, open user management and add everyone who will use this client ID. Spotify allows up to five people.</string>
+    <string name="setup_login_title">Enter the client ID</string>
+    <string name="setup_login">Copy it from your app in the dashboard, or use the one of someone who has added you to their app.</string>
+    <string name="setup_dashboard">Open the Spotify dashboard</string>
+    <string name="setup_redirect_uri">Redirect URI</string>
+    <string name="setup_package">Package name</string>
+    <string name="setup_fingerprint">SHA-1 fingerprint</string>
+    <!-- Description of a button for screen readers; %1$s is one of the three names above -->
+    <string name="copy">Copy: %1$s</string>
 
     <!-- Playback. Times are already formatted, e.g. 1:02:03. -->
     <string name="saved_book">Saved book</string>
@@ -65,6 +86,7 @@
 
     <!-- Menus and dialogs -->
     <string name="back">Back</string>
+    <string name="next">Next</string>
     <string name="menu">More options</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
@@ -80,7 +102,7 @@
     <string name="about_spotify_title">Spotify</string>
     <string name="about_spotify">Titles, covers and playback are provided by Spotify. Dogear is an independent project and is not affiliated with or endorsed by Spotify. Spotify is a trademark of Spotify AB.</string>
     <string name="about_privacy_title">Privacy</string>
-    <string name="about_privacy">Your library, your positions and your Spotify login are stored on this phone. Titles and chapter lists are cached for a week. If Android backup is turned on, it may include the library and positions, but never the login. Dogear itself talks only to Spotify and has no ads or tracking. Logging out deletes the data from the phone.</string>
+    <string name="about_privacy">Your library, your positions, your client ID and your Spotify login are stored on this phone. Titles and chapter lists are cached for a week. If Android backup is turned on, it may include the library and positions, but never the client ID or login. Dogear itself talks only to Spotify and has no ads or tracking. Logging out deletes the data from the phone, except for the client ID.</string>
     <string name="about_license_title">License</string>
     <string name="about_license">© 2026 Philipp Schick. Dogear is free software under the GNU General Public License, version 3, with an exception for the Spotify SDK. It comes without any warranty.</string>
     <string name="about_show_license">Show the license</string>

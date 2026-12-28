@@ -1,8 +1,14 @@
 package onl.schick.dogear
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -45,17 +53,21 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -63,32 +75,202 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import onl.schick.dogear.ui.theme.DogearTheme
+import java.security.MessageDigest
+
+/** Number of setup steps after the welcome page (page 0); on the last one the user logs in. */
+private const val SETUP_STEPS = 4
 
 @Composable
 fun LoginScreen(appState: AppState, openLink: (Uri) -> Unit) {
+    val context = LocalContext.current
+    SetupPages(
+        savedClientId = appState.clientId,
+        // Whoever has been through the setup only needs to log in again.
+        firstPage = if (appState.clientId.isEmpty()) 0 else SETUP_STEPS,
+        fingerprint = remember { signingFingerprint(context) },
+        message = appState.message,
+        onLogin = { openLink(appState.loginUri(it)) },
+        openLink = openLink,
+    )
+}
+
+/** Welcome page, then one page per step to get a client ID and log in. */
+@Composable
+private fun SetupPages(
+    savedClientId: String,
+    firstPage: Int,
+    fingerprint: String,
+    message: String?,
+    onLogin: (String) -> Unit,
+    openLink: (Uri) -> Unit,
+) {
+    var page by rememberSaveable { mutableIntStateOf(firstPage) }
+    var input by rememberSaveable { mutableStateOf(savedClientId) }
+    val clientId = parseClientId(input)
+    BackHandler(enabled = page > 0) { page-- }
+
     Surface(Modifier.fillMaxSize()) {
         Column(
             Modifier
                 .safeDrawingPadding()
-                .padding(32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displaySmall)
-            Text(stringResource(R.string.login_intro), style = MaterialTheme.typography.bodyLarge)
-            if (BuildConfig.SPOTIFY_CLIENT_ID.isEmpty()) {
-                Text(stringResource(R.string.client_id_missing), color = MaterialTheme.colorScheme.error)
-            } else {
-                Button(onClick = { openLink(appState.loginUri()) }) { Text(stringResource(R.string.login)) }
+            // Every page starts scrolled to the top.
+            key(page) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = if (page == 0) {
+                        Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+                    } else Arrangement.spacedBy(16.dp),
+                    horizontalAlignment = if (page == 0) Alignment.CenterHorizontally else Alignment.Start,
+                ) {
+                    when (page) {
+                        0 -> Welcome()
+                        1 -> SetupStep(page, R.string.setup_create_title, R.string.setup_create) {
+                            OutlinedButton(
+                                onClick = { openLink("https://developer.spotify.com/dashboard".toUri()) },
+                            ) { Text(stringResource(R.string.setup_dashboard)) }
+                        }
+                        2 -> SetupStep(page, R.string.setup_values_title, R.string.setup_values) {
+                            CopyRow(R.string.setup_redirect_uri, REDIRECT_URI)
+                            CopyRow(R.string.setup_package, BuildConfig.APPLICATION_ID)
+                            CopyRow(R.string.setup_fingerprint, fingerprint)
+                        }
+                        3 -> SetupStep(page, R.string.setup_users_title, R.string.setup_users) {}
+                        else -> SetupStep(page, R.string.setup_login_title, R.string.setup_login) {
+                            ClientIdField(input, { input = it }, isError = input.isNotBlank() && clientId == null)
+                        }
+                    }
+                }
             }
-            appState.message?.let { Text(it) }
+            message?.let { Text(it) }
+            if (page == 0) {
+                Button(onClick = { page = 1 }, Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.setup_start))
+                }
+                TextButton(onClick = { page = SETUP_STEPS }, Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.setup_skip))
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                    TextButton(onClick = { page-- }) { Text(stringResource(R.string.back)) }
+                    if (page < SETUP_STEPS) {
+                        Button(onClick = { page++ }) { Text(stringResource(R.string.next)) }
+                    } else {
+                        Button(onClick = { clientId?.let(onLogin) }, enabled = clientId != null) {
+                            Text(stringResource(R.string.login))
+                        }
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun Welcome() {
+    // The launcher icon: Compose cannot draw adaptive icons, whose foreground is 1.5 times the visible size.
+    Box(
+        Modifier
+            .size(112.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(Color(0xFF2E8B57)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(168.dp))
+    }
+    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displaySmall)
+    Text(
+        stringResource(R.string.login_intro),
+        style = MaterialTheme.typography.bodyLarge,
+        textAlign = TextAlign.Center,
+    )
+}
+
+@Composable
+private fun SetupStep(step: Int, @StringRes title: Int, @StringRes text: Int, content: @Composable () -> Unit) {
+    Text(
+        stringResource(R.string.setup_step, step, SETUP_STEPS),
+        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.labelLarge,
+    )
+    Text(stringResource(title), style = MaterialTheme.typography.headlineMedium)
+    Text(stringResource(text), style = MaterialTheme.typography.bodyLarge)
+    content()
+}
+
+@Composable
+private fun ClientIdField(value: String, onValueChange: (String) -> Unit, isError: Boolean) = TextField(
+    value = value,
+    onValueChange = onValueChange,
+    label = { Text(stringResource(R.string.client_id)) },
+    supportingText = if (isError) {
+        { Text(stringResource(R.string.client_id_invalid)) }
+    } else null,
+    isError = isError,
+    singleLine = true,
+    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
+    modifier = Modifier.fillMaxWidth(),
+)
+
+@Composable
+private fun CopyRow(@StringRes label: Int, value: String) {
+    val context = LocalContext.current
+    val name = stringResource(label)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                name,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelMedium,
+            )
+            Text(value)
+        }
+        // Android itself confirms that the text was copied.
+        IconButton(onClick = {
+            context.getSystemService(ClipboardManager::class.java)
+                .setPrimaryClip(ClipData.newPlainText(name, value))
+        }) {
+            Icon(painterResource(R.drawable.ic_copy), stringResource(R.string.copy, name))
+        }
+    }
+}
+
+@Composable
+private fun SetupPreview(page: Int) = DogearTheme(dynamicColor = false) {
+    SetupPages("", page, List(20) { "A$it".take(2) }.joinToString(":"), null, {}, {})
+}
+
+@Preview(heightDp = 700, widthDp = 360)
+@Composable
+private fun WelcomePreview() = SetupPreview(0)
+
+@Preview(heightDp = 700, widthDp = 360)
+@Composable
+private fun SetupValuesPreview() = SetupPreview(2)
+
+@Preview(heightDp = 700, widthDp = 360)
+@Composable
+private fun SetupLoginPreview() = SetupPreview(4)
+
+/** SHA-1 of the certificate this APK is signed with, as Spotify's dashboard expects it. */
+private fun signingFingerprint(context: Context): String {
+    val flags = PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+    val signer = context.packageManager.getPackageInfo(context.packageName, flags)
+        .signingInfo?.apkContentsSigners?.firstOrNull() ?: return ""
+    return MessageDigest.getInstance("SHA-1").digest(signer.toByteArray())
+        .joinToString(":") { "%02X".format(it) }
 }
 
 @Composable

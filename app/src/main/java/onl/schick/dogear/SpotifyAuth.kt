@@ -24,18 +24,28 @@ open class AppException(@param:StringRes val textRes: Int, vararg val args: Any)
 
 class LoginRequiredException(@StringRes textRes: Int) : AppException(textRes)
 
+/** The client ID without surrounding spaces, or null if [input] cannot be one. */
+fun parseClientId(input: String): String? = input.trim().takeIf { Regex("[0-9a-fA-F]{32}").matches(it) }
+
 /** Login via Authorization Code with PKCE, without a client secret. */
 class SpotifyAuth(context: Context) {
     private val prefs = context.getSharedPreferences("tokens", Context.MODE_PRIVATE)
     private val refreshLock = Mutex()
 
-    val isLoggedIn get() = prefs.contains("refresh")
+    /** Entered by the user, because Spotify allows only five users per client ID; empty before the setup. */
+    val clientId get() = prefs.getString("client_id", null).orEmpty()
 
-    /** URL of the login page. Verifier and state survive a process restart. */
-    fun loginUri(): Uri {
+    // Versions up to 1.1 had a built-in client ID, so their login exists without a saved one.
+    val isLoggedIn get() = clientId.isNotEmpty() && prefs.contains("refresh")
+
+    /** Saves [clientId] and returns the URL of the login page. Verifier and state survive a process restart. */
+    fun loginUri(clientId: String): Uri {
         val verifier = randomString()
         val state = randomString()
         prefs.edit(commit = true) {
+            // Tokens belong to the client ID they were issued for.
+            if (clientId != this@SpotifyAuth.clientId) clear()
+            putString("client_id", clientId)
             putString("verifier", verifier)
             putString("state", state)
         }
@@ -43,7 +53,7 @@ class SpotifyAuth(context: Context) {
             MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII))
         )
         return Uri.parse("https://accounts.spotify.com/authorize").buildUpon()
-            .appendQueryParameter("client_id", BuildConfig.SPOTIFY_CLIENT_ID)
+            .appendQueryParameter("client_id", clientId)
             .appendQueryParameter("response_type", "code")
             .appendQueryParameter("redirect_uri", REDIRECT_URI)
             .appendQueryParameter("code_challenge_method", "S256")
@@ -70,7 +80,7 @@ class SpotifyAuth(context: Context) {
                 "grant_type" to "authorization_code",
                 "code" to code,
                 "redirect_uri" to REDIRECT_URI,
-                "client_id" to BuildConfig.SPOTIFY_CLIENT_ID,
+                "client_id" to clientId,
                 "code_verifier" to verifier,
             )
         )
@@ -89,7 +99,7 @@ class SpotifyAuth(context: Context) {
             val response = requestToken(
                 "grant_type" to "refresh_token",
                 "refresh_token" to refresh,
-                "client_id" to BuildConfig.SPOTIFY_CLIENT_ID,
+                "client_id" to clientId,
             )
             // Logged out during the request, perhaps already logged in again: do not store the old login.
             if (prefs.getString("refresh", null) != refresh) {
@@ -100,8 +110,11 @@ class SpotifyAuth(context: Context) {
         }
     }
 
-    /** Deletes only the login; [AppState.logout] also deletes the library and positions. */
-    fun logout() = prefs.edit { clear() }
+    /** Deletes only the login, not the client ID; [AppState.logout] also deletes the library and positions. */
+    fun logout() {
+        val id = clientId
+        prefs.edit { clear().putString("client_id", id) }
+    }
 
     private fun store(response: JSONObject) = prefs.edit {
         putString("access", response.getString("access_token"))

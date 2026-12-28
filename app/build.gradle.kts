@@ -1,15 +1,7 @@
-import java.util.Properties
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
-
-// The client ID lives in local.properties (not checked in): spotify.clientId=...
-val spotifyClientId: String = Properties().apply {
-    providers.fileContents(rootProject.layout.projectDirectory.file("local.properties"))
-        .asText.orNull?.let { load(it.reader()) }
-}.getProperty("spotify.clientId", "").trim()
 
 /** Empty if the source was downloaded without its Git history. */
 fun git(vararg args: String): String = providers.exec {
@@ -31,8 +23,6 @@ android {
         versionCode = git("rev-list", "--count", "HEAD").toIntOrNull() ?: 1
         // The tag, followed by commit count and hash if the build is not exactly the tagged commit.
         versionName = git("describe", "--tags", "--always", "--dirty").removePrefix("v").ifEmpty { "unknown" }
-
-        buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"$spotifyClientId\"")
     }
 
     buildTypes {

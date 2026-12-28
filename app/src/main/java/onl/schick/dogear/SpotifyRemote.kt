@@ -14,6 +14,7 @@ import kotlin.coroutines.resumeWithException
 /** Controls the installed Spotify app through the App Remote SDK. */
 class SpotifyRemote(
     private val context: Context,
+    private val clientId: () -> String,
     private val onChange: (connected: Boolean, error: Throwable?) -> Unit,
 ) {
     private var remote: SpotifyAppRemote? = null
@@ -26,7 +27,7 @@ class SpotifyRemote(
         // An explicit tap may replace an attempt that hangs.
         if (remote?.isConnected == true || (connecting && !askUser)) return
         connecting = true
-        val params = ConnectionParams.Builder(BuildConfig.SPOTIFY_CLIENT_ID)
+        val params = ConnectionParams.Builder(clientId())
             .setRedirectUri(REDIRECT_URI)
             .showAuthView(askUser)
             .build()
