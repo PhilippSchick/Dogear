@@ -19,13 +19,14 @@ class BookCache(private val dir: File) {
 
     /** A failure, such as a full disk, only costs another request later. */
     fun save(album: Album) {
-        runCatching {
+        try {
             dir.mkdirs()
             val file = file(album.book.uri)
             // Adding chapters must not extend the week of those already stored.
             val since = if (isFresh(file)) file.lastModified() else System.currentTimeMillis()
             ObjectOutputStream(file.outputStream().buffered()).use { it.writeObject(album) }
             file.setLastModified(since)
+        } catch (_: Exception) {
         }
     }
 

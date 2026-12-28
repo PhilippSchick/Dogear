@@ -12,7 +12,9 @@ fun git(vararg args: String): String = providers.exec {
 android {
     namespace = "onl.schick.dogear"
     compileSdk {
-        version = release(37)
+        version = release(37) {
+            minorApiLevel = 1
+        }
     }
 
     defaultConfig {

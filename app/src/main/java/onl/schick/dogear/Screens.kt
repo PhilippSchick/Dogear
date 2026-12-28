@@ -45,6 +45,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -781,14 +782,17 @@ private fun PlayerRow(
         }
         if (chapter != null) {
             val description = stringResource(R.string.position_in_chapter)
+            val trackRange = 0f..chapter.durationMs.coerceAtLeast(1).toFloat()
+            // Not rememberSliderState(): it would keep the first position instead of following playback.
+            val state = remember(trackRange) { SliderState(trackRange = trackRange) }
+            state.value = positionMs.toFloat()
             Slider(
-                value = positionMs.toFloat(),
+                state = state,
                 onValueChange = { draggedMs = it.toLong() },
                 onValueChangeFinished = {
                     draggedMs?.let { onSeek?.invoke(it) }
                     draggedMs = null
                 },
-                valueRange = 0f..chapter.durationMs.coerceAtLeast(1).toFloat(),
                 enabled = onSeek != null,
                 modifier = Modifier
                     .padding(horizontal = 16.dp)
