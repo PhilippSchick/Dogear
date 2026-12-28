@@ -104,6 +104,15 @@ class PositionsTest {
     }
 
     @Test
+    fun `Book is finished once all playable chapters are`() {
+        val locked = chapters + Chapter(2, "spotify:track:ccc", "Locked", 60_000, false)
+        assertFalse(isBookFinished(locked, mapOf(0 to FINISHED, 1 to 30_000L)))
+        assertTrue(isBookFinished(locked, mapOf(0 to FINISHED, 1 to FINISHED)))
+        assertFalse(isBookFinished(locked.takeLast(1), emptyMap()))
+        assertFalse(isBookFinished(emptyList(), emptyMap()))
+    }
+
+    @Test
     fun `Chapter is finished near its end and stays finished`() {
         val started = advance(emptyMap(), chapters[0], 30_000)
         assertEquals(mapOf(0 to 30_000L), started)

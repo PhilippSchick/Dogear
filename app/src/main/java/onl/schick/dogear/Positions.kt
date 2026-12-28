@@ -110,6 +110,12 @@ fun bookProgress(chapters: List<Chapter>, progress: Map<Int, Long>) = BookProgre
     totalMs = chapters.sumOf { it.durationMs },
 )
 
+/** Locked chapters do not count, because nobody could ever finish them. */
+fun isBookFinished(chapters: List<Chapter>, progress: Map<Int, Long>): Boolean {
+    val playable = chapters.filter { it.playable }
+    return playable.isNotEmpty() && playable.all { progress[it.index] == FINISHED }
+}
+
 /** Like the previous button of any player: first back to the start of the chapter, then to the one before. */
 fun previousChapter(chapters: List<Chapter>, position: Position): Chapter? =
     if (position.positionMs > 3_000) chapters.find { it.index == position.chapterIndex }

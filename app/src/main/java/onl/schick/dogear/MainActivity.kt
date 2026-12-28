@@ -87,7 +87,8 @@ private fun MainScreen(appState: AppState, openLink: (Uri) -> Unit) {
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var aboutOpen by rememberSaveable { mutableStateOf(false) }
-    // Kept here so both lists stay where they were while a book is open.
+    // Kept here so both lists stay as they were while a book is open.
+    var finishedOpen by rememberSaveable { mutableStateOf(false) }
     val libraryList = rememberLazyListState()
     val searchList = rememberLazyListState()
     val book = appState.openBook
@@ -147,7 +148,12 @@ private fun MainScreen(appState: AppState, openLink: (Uri) -> Unit) {
                 book != null -> key(book.uri) { BookScreen(appState, book) }
                 aboutOpen -> AboutScreen(openLink)
                 searchOpen -> SearchScreen(appState, searchList)
-                else -> LibraryScreen(appState, libraryList, onSearch = { searchOpen = true })
+                else -> LibraryScreen(
+                    appState, libraryList,
+                    finishedOpen = finishedOpen,
+                    onToggleFinished = { finishedOpen = !finishedOpen },
+                    onSearch = { searchOpen = true },
+                )
             }
         }
     }

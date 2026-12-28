@@ -216,11 +216,11 @@ class AppState private constructor(private val app: Context) {
         }
     }
 
-    /** Books for Android Auto, as far as their titles are loaded. */
+    /** Unfinished books for Android Auto, as far as their titles are loaded. */
     fun booksForCar(): List<Book> {
         if (!loggedIn) return emptyList()
         val active = activeUri?.takeIf { activePosition != null }?.let { activeBook ?: untitled(it) }
-        return carBooks(active, library, libraryBooks)
+        return carBooks(active, library, libraryBooks).filterNot { isFinished(it.uri) }
     }
 
     /** In the car the app may never have been opened, so nothing has loaded the titles yet. */
@@ -404,6 +404,13 @@ class AppState private constructor(private val app: Context) {
         return libraryChapters[uri]?.let { bookProgress(it, shownProgress(uri)) }
     }
 
+    /** False until the chapters are loaded. */
+    fun isFinished(uri: String): Boolean {
+        // Read first for the same reason as in savedPosition().
+        activePosition
+        return libraryChapters[uri]?.let { isBookFinished(it, shownProgress(uri)) } == true
+    }
+
     /**
      * Asks Spotify only for books that are neither loaded nor cached. One at a time, so that the
      * active book is not requested twice at launch. Every step is cached, so that an interrupted
@@ -446,7 +453,8 @@ class AppState private constructor(private val app: Context) {
         }
     }
 
-    private fun isStarted(uri: String) = store.load(uri) != null
+    /** Playing or marking a chapter as finished both count. */
+    private fun isStarted(uri: String) = store.load(uri) != null || store.loadProgress(uri).isNotEmpty()
 
     private fun isMissing(uri: String) =
         uri !in libraryBooks || (isStarted(uri) && uri !in libraryChapters)

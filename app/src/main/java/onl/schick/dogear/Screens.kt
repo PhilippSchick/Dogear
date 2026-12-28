@@ -51,6 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -114,7 +115,13 @@ fun MessageCard(appState: AppState, message: String) {
 // --- Library and search ---
 
 @Composable
-fun LibraryScreen(appState: AppState, listState: LazyListState, onSearch: () -> Unit) {
+fun LibraryScreen(
+    appState: AppState,
+    listState: LazyListState,
+    finishedOpen: Boolean,
+    onToggleFinished: () -> Unit,
+    onSearch: () -> Unit,
+) {
     if (appState.library.isEmpty()) {
         Column(
             Modifier
@@ -128,14 +135,14 @@ fun LibraryScreen(appState: AppState, listState: LazyListState, onSearch: () -> 
         }
         return
     }
+    val (finished, unfinished) = appState.library.partition(appState::isFinished)
     LazyColumn(Modifier.fillMaxSize(), listState) {
         // No keys: otherwise the list would scroll along when a started book moves to the top.
-        items(appState.library) { uri ->
-            val book = appState.libraryBooks[uri]
+        items(unfinished) { uri ->
             val position = appState.savedPosition(uri)
             val progress = appState.libraryProgress(uri)
             BookRow(
-                book = book,
+                book = appState.libraryBooks[uri],
                 position = when {
                     position == null -> stringResource(R.string.not_started)
                     progress == null -> stringResource(
@@ -153,6 +160,40 @@ fun LibraryScreen(appState: AppState, listState: LazyListState, onSearch: () -> 
                 onClick = { appState.openFromLibrary(uri) },
             )
         }
+        if (finished.isNotEmpty()) {
+            item { FinishedHeader(finished.size, finishedOpen, onToggleFinished) }
+        }
+        if (finishedOpen) {
+            items(finished) { uri ->
+                val minutes = (appState.libraryProgress(uri)?.totalMs ?: 0) / 60_000
+                BookRow(
+                    book = appState.libraryBooks[uri],
+                    position = stringResource(R.string.book_finished, minutes),
+                    onClick = { appState.openFromLibrary(uri) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FinishedHeader(count: Int, open: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(
+                onClickLabel = stringResource(if (open) R.string.collapse else R.string.expand),
+                onClick = onToggle,
+            )
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.finished_books, count),
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Icon(painterResource(R.drawable.ic_expand), null, Modifier.rotate(if (open) 180f else 0f))
     }
 }
 
@@ -605,6 +646,7 @@ private fun RowsPreview() {
             Column {
                 BookRow(book, "Part 3, 5:00 · 42% · 125/298 min") {}
                 BookRow(null, "Not started") {}
+                FinishedHeader(3, open = false) {}
                 ChapterRow(chapter.copy(index = 1, title = "Chapter Two"), FINISHED, current = false, enabled = true, null) {}
                 ChapterRow(chapter, 300_000, current = true, enabled = true, {}) {}
                 ChapterRow(chapter.copy(index = 103), null, current = false, enabled = true, {}) {}

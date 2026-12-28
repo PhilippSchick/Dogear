@@ -56,6 +56,12 @@
     <!-- Current part and position, then heard and total minutes of the whole book. %% is a percent sign. -->
     <string name="library_position">Part %1$d, %2$s · %3$d%% · %4$d/%5$d min</string>
     <string name="not_started">Not started</string>
+    <!-- Heading of a section that can be expanded; %1$d is the number of books in it -->
+    <string name="finished_books">Finished (%1$d)</string>
+    <!-- %1$d is the length of the book in minutes -->
+    <string name="book_finished">Finished · %1$d min</string>
+    <string name="expand">Expand</string>
+    <string name="collapse">Collapse</string>
 
     <!-- Menus and dialogs -->
     <string name="back">Back</string>

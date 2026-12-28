@@ -8,10 +8,12 @@ All notable changes to Dogear, newest first. Each version is a Git tag. The form
 ### Added
 
 - Mark a chapter as finished, or as not finished, from its menu on the book page.
+- Finished books move to their own section at the end of the library, which starts collapsed.
 
 ### Changed
 
 - All chapters before the current one count as finished. Their saved positions are kept.
+- Android Auto lists only books that are not finished.
 - Dogear sends far fewer requests to Spotify: titles and chapter lists are cached for a week, and
   interrupted loading continues where it stopped.
 - When Spotify limits requests, Dogear waits as long as Spotify asks and shows the remaining time.
