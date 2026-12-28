@@ -25,6 +25,11 @@ Dogear finds only albums, not the audiobooks in Spotify's own audiobook section.
 - Android 13 or later
 - The Spotify app, installed and logged in with a Premium account
 
+## Installing
+
+Dogear is not in the Play Store. [Installing Dogear](docs/INSTALL.md) explains how to install the APK and
+turn it on in Android Auto.
+
 ## Building
 
 1. Download the Spotify App Remote SDK. It is not included in this repository because Spotify only
