@@ -38,15 +38,16 @@ Only install an APK that you got directly from someone you trust.
 Spotify allows only five people per client ID, so Dogear does not come with one. You do this once.
 
 1. Open Dogear and tap **Get started**. It guides you through the following steps.
-2. Tap **Open the Spotify dashboard**, log in with your Premium account and create an app. You can choose
-   any name and description.
-3. Enter the **redirect URI** exactly as Dogear shows it: `onl.schick.dogear://callback`
-4. Under **Android packages**, enter the **package name** and the **SHA-1 fingerprint** from Dogear.
-   The buttons next to the values copy them.
-5. If you are asked which APIs you want to use, choose **Web API** and **Android**. Save the app.
-6. Add everyone who will use this client ID under user management, with the email address of their
-   Spotify account.
-7. Copy the **client ID**. Dogear does not need the client secret; never pass that on.
+2. Copy the **redirect URI** with the button next to it: `onl.schick.dogear://callback`
+3. Tap **Open the Spotify dashboard**, log in with your Premium account and tap **Create app**. Choose any
+   name and description, paste the redirect URI, accept the terms and tap **Save**.
+4. In your new app, open the **Basic Information** tab and tap **Edit** next to **App details**. Under
+   **Android packages**, enter the **package name** and the **SHA-1 fingerprint** from Dogear, then tap
+   **Save**.
+5. In your app, open **User Management** and add yourself with your full name and the email address of
+   your Spotify account. Do the same for everyone else who will use this client ID.
+6. Copy the **client ID**. It is in the **Basic Information** tab under **Credentials**. Dogear does not
+   need the client secret; never pass that on.
 
 ## Set up Dogear
 

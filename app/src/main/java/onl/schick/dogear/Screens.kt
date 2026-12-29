@@ -139,12 +139,13 @@ private fun SetupPages(
                     when (page) {
                         0 -> Welcome()
                         1 -> SetupStep(page, R.string.setup_create_title, R.string.setup_create) {
+                            // The dashboard does not save a new app without a redirect URI.
+                            CopyRow(R.string.setup_redirect_uri, REDIRECT_URI)
                             OutlinedButton(
                                 onClick = { openLink("https://developer.spotify.com/dashboard".toUri()) },
                             ) { Text(stringResource(R.string.setup_dashboard)) }
                         }
                         2 -> SetupStep(page, R.string.setup_values_title, R.string.setup_values) {
-                            CopyRow(R.string.setup_redirect_uri, REDIRECT_URI)
                             CopyRow(R.string.setup_package, BuildConfig.APPLICATION_ID)
                             CopyRow(R.string.setup_fingerprint, fingerprint)
                         }
@@ -256,6 +257,10 @@ private fun SetupPreview(page: Int) = DogearTheme(dynamicColor = false) {
 @Preview(heightDp = 700, widthDp = 360)
 @Composable
 private fun WelcomePreview() = SetupPreview(0)
+
+@Preview(heightDp = 700, widthDp = 360)
+@Composable
+private fun SetupCreatePreview() = SetupPreview(1)
 
 @Preview(heightDp = 700, widthDp = 360)
 @Composable

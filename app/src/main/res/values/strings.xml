@@ -18,13 +18,13 @@
     <!-- %1$d is the current step, %2$d the number of steps -->
     <string name="setup_step">Step %1$d of %2$d</string>
     <string name="setup_create_title">Create a Spotify app</string>
-    <string name="setup_create">Dogear needs a client ID from Spotify. Log in to the Spotify dashboard with your Premium account and create an app there. Any name will do.</string>
-    <string name="setup_values_title">Enter these values</string>
-    <string name="setup_values">Copy them into your app in the dashboard. The package name and the fingerprint belong under “Android packages”.</string>
-    <string name="setup_users_title">Add the users</string>
-    <string name="setup_users">In the dashboard, open user management and add everyone who will use this client ID. Spotify allows up to five people.</string>
+    <string name="setup_create">Log in to the Spotify dashboard with your Premium account and tap “Create app”. Choose any name and description, paste the redirect URI, accept the terms and save.</string>
+    <string name="setup_values_title">Add Dogear to the app</string>
+    <string name="setup_values">In your new app, open the “Basic Information” tab and tap “Edit” next to “App details”. Enter both values under “Android packages” and save.</string>
+    <string name="setup_users_title">Add yourself as a user</string>
+    <string name="setup_users">In your app, open “User Management” and add yourself with your full name and the email address of your Spotify account. Do the same for everyone else who will use this client ID, up to five people in total.</string>
     <string name="setup_login_title">Enter the client ID</string>
-    <string name="setup_login">Copy it from your app in the dashboard, or use the one of someone who has added you to their app.</string>
+    <string name="setup_login">Copy it from your app: it is in the “Basic Information” tab under “Credentials”. Or use the one of someone who has added you to their app.</string>
     <string name="setup_dashboard">Open the Spotify dashboard</string>
     <string name="setup_redirect_uri">Redirect URI</string>
     <string name="setup_package">Package name</string>
