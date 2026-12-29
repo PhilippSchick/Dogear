@@ -13,11 +13,13 @@ You need:
   use the one of a friend or family member who has added you to their app.
 - For the car: Android Auto, already set up and working with your car
 
-Only install an APK that you got directly from someone you trust.
+Only install an APK from the [releases page](https://github.com/PhilippSchick/Dogear/releases/latest) or one
+that you got directly from someone you trust.
 
 ## Install the app
 
-1. Copy the APK to your phone and tap it, for example in the Files app.
+1. Download the APK from the [releases page](https://github.com/PhilippSchick/Dogear/releases/latest) on
+   your phone, or copy it there, and tap it, for example in the Files app.
 2. Android asks whether this app may install unknown apps. Tap **Settings**, turn on **Allow from this
    source** and go back.
 3. Tap **Install**. If Play Protect offers to scan the app, you can let it do so.

@@ -29,7 +29,8 @@ Dogear finds only albums, not the audiobooks in Spotify's own audiobook section.
 
 ## Installing
 
-Dogear is not in the Play Store. [Installing Dogear](docs/INSTALL.md) explains how to install the APK and
+Dogear is not in the Play Store. Download the APK from the
+[releases page](https://github.com/PhilippSchick/Dogear/releases/latest). [Installing Dogear](docs/INSTALL.md) explains how to install the APK and
 turn it on in Android Auto.
 
 ## Building
